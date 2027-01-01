@@ -12,6 +12,7 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 	"github.com/txn2/mcp-data-platform/internal/project/workattr"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/internal/project/worksql"
@@ -44,9 +45,16 @@ type Service struct {
 	// Attributes is what an administrator adds to epics and work items (#3711);
 	// nil has none.
 	Attributes *workattr.Service
+	// Assigned is told, before a change begins, who may become the assignee of its
+	// items, and gives back what tells them in the transaction of the change
+	// (#3756); nil tells nobody.
+	Assigned func(ctx context.Context, by string, people []string) (Told, error)
 	// NewID is a new page's id; nil is knowledgepage.NewID.
 	NewID func() string
 }
+
+// Told is given the events of a change in its transaction.
+type Told = func(ctx context.Context, tx *sql.Tx, events []projectevent.Event) error
 
 func (s *Service) newID() string {
 	if s.NewID != nil {

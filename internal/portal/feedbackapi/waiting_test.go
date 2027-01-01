@@ -167,8 +167,10 @@ func TestFirstSet(t *testing.T) {
 
 // TestFeedbackActivity_KnowledgePagesFollowTheirArea holds Recent's rule for
 // knowledge-page threads (#2908): listed for a persona that opens knowledge
-// pages, by the check the pages use, and never for one that does not.
-func TestFeedbackActivity_KnowledgePagesFollowTheirArea(t *testing.T) {
+// pages, by the check the pages use, and never for one that does not. The topics
+// of projects are listed for everyone but a person of an external persona
+// (#3597).
+func TestFeedbackActivity_PagesAndTopicsFollowTheirArea(t *testing.T) {
 	recent := func(a persona.PortalAccess) *mockThreadStore {
 		store := &mockThreadStore{}
 		cfg := Config{
@@ -183,13 +185,18 @@ func TestFeedbackActivity_KnowledgePagesFollowTheirArea(t *testing.T) {
 		require.Equal(t, http.StatusOK, w.Code)
 		return store
 	}
-	assert.True(t, recent(persona.FullPortalAccess()).lastListFilter.IncludeKnowledgePages)
+	all := recent(persona.FullPortalAccess()).lastListFilter
+	assert.True(t, all.IncludeKnowledgePages)
+	assert.True(t, all.IncludeProjects)
 
 	noPages := persona.FullPortalAccess()
 	noPages.Knowledge = persona.PortalNone
-	store := recent(noPages)
-	assert.False(t, store.lastListFilter.IncludeKnowledgePages)
-	assert.Equal(t, threads.ThreadFilter{}, store.lastListFilter, "nothing else to list: the store was not asked")
+	assert.False(t, recent(noPages).lastListFilter.IncludeKnowledgePages)
+	assert.True(t, recent(noPages).lastListFilter.IncludeProjects)
+
+	external := persona.FullPortalAccess()
+	external.External = true
+	assert.Equal(t, threads.ThreadFilter{}, recent(external).lastListFilter, "nothing to list: the store was not asked")
 }
 
 // entriesOf is what a source lists, once its number was checked against it.

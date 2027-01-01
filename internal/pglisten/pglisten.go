@@ -12,6 +12,9 @@
 // A listener is an optimization, never a correctness requirement: every worker
 // it wakes also polls, so a failed or absent listener degrades latency and
 // nothing else.
+//
+// What a NOTIFY says is passed on only to a Receiver (#3601): the live updates
+// of open portal pages, which have to know what changed.
 package pglisten
 
 import (
@@ -33,6 +36,15 @@ import (
 // fake.
 type Notifier interface {
 	Notify()
+}
+
+// Receiver is given what each NOTIFY says, in the order they came. Both methods
+// run on the receive goroutine: one that waits holds up the ones after it.
+type Receiver interface {
+	Receive(payload string)
+	// Missed says that the connection was away, so there may have been any
+	// number of notifications that nobody received.
+	Missed()
 }
 
 // logKeyChannel is the structured-logging key for the watched channel.
@@ -63,6 +75,7 @@ type Listener struct {
 	dsn       string
 	channel   string
 	notifiers []Notifier
+	receiver  Receiver
 	stopCh    chan struct{}
 	stopOnce  sync.Once
 	wg        sync.WaitGroup
@@ -85,6 +98,13 @@ func New(dsn, channel string, notifiers ...Notifier) *Listener {
 		dsn: dsn, channel: channel, notifiers: notifiers, stopCh: make(chan struct{}),
 		state: bgloop.NewListen(bgloop.ListenPrefix + channel),
 	}
+}
+
+// NewReceiver is New for one receiver, which is given the payloads.
+func NewReceiver(dsn, channel string, r Receiver) *Listener {
+	l := New(dsn, channel)
+	l.receiver = r
+	return l
 }
 
 // Start opens the LISTEN connection and spawns the receive goroutine. An
@@ -160,10 +180,22 @@ func (l *Listener) consume(ch <-chan *pq.Notification) {
 				// A nil is the reconnect signal, not a notification.
 				l.state.Notified()
 			}
+			l.receive(n)
 			l.broadcast()
 			return nil
 		},
 	})
+}
+
+// receive passes one notification on to the receiver, if there is one.
+func (l *Listener) receive(n *pq.Notification) {
+	switch {
+	case l.receiver == nil:
+	case n == nil:
+		l.receiver.Missed()
+	default:
+		l.receiver.Receive(n.Extra)
+	}
 }
 
 func (l *Listener) broadcast() {

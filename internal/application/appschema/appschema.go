@@ -9,6 +9,8 @@ package appschema
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -24,6 +26,8 @@ import (
 type Kit interface {
 	Status(ctx context.Context, connection, schema string, migrations []postgreskit.Migration) (*postgreskit.LedgerStatus, error)
 	PlanMigrations(ctx context.Context, connection, schema string, pending []postgreskit.Migration) (*postgreskit.Plan, error)
+	// PlanConfined is PlanMigrations of migrations held to their schema.
+	PlanConfined(ctx context.Context, connection, schema string, pending []postgreskit.Migration) (*postgreskit.Plan, error)
 	Apply(ctx context.Context, o postgreskit.ApplyOptions, migrations []postgreskit.Migration) ([]postgreskit.Migration, error)
 	Revert(ctx context.Context, o postgreskit.ApplyOptions, migrations []postgreskit.Migration, toVersion int) ([]postgreskit.Migration, error)
 }
@@ -76,7 +80,46 @@ func (s *Schema) State(ctx context.Context, connection, schema string) (*State, 
 // Every environment applies the one set of migrations to its own schema.
 type Target struct {
 	Connection, Source, Schema string
+	// Confined refuses a migration that reaches outside Schema (#3753): what
+	// someone who is not an administrator applies there.
+	Confined bool
+	// Approved is the digest of the migrations' text an administrator
+	// approved, "" for a move that needed no approval of it. Another text is
+	// not applied.
+	Approved string
 }
+
+// try runs ms together in a transaction that is rolled back.
+func (at Target) try(ctx context.Context, k Kit, ms []postgreskit.Migration) error {
+	plan := k.PlanMigrations
+	if at.Confined {
+		plan = k.PlanConfined
+	}
+	_, err := plan(ctx, at.Connection, at.Schema, ms)
+	return err
+}
+
+// Digest names the text of the source's migrations through version upTo: it
+// changes when one of them does.
+func (s *Schema) Digest(ctx context.Context, at Target, upTo int) (string, error) {
+	ms, err := s.Store.List(ctx, at.Connection, at.Source)
+	if err != nil {
+		return "", fmt.Errorf("reading the schema's migrations: %w", err)
+	}
+	return digest(upToVersion(ms, upTo)), nil
+}
+
+func digest(ms []postgreskit.Migration) string {
+	h := sha256.New()
+	for _, m := range ms {
+		_, _ = fmt.Fprintf(h, "%d %s\n", m.Version, m.Checksum)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// errRewritten refuses migrations whose text is not the one that was approved.
+var errRewritten = fmt.Errorf("%w: a migration was changed after an administrator approved this; "+
+	"ask again", application.ErrApprovalRequired)
 
 // StateIn is where the source's migrations stand in at's schema.
 func (s *Schema) StateIn(ctx context.Context, at Target) (*State, error) {
@@ -170,7 +213,6 @@ const AllVersions = -1
 // for 0. A promote applies what the release it moves recorded, no more
 // (#2709).
 func (s *Schema) ApplyIn(ctx context.Context, at Target, actor string, upTo int) (*Applied, error) {
-	connection, schema := at.Connection, at.Schema
 	k, err := s.kit()
 	if err != nil {
 		return nil, err
@@ -181,15 +223,20 @@ func (s *Schema) ApplyIn(ctx context.Context, at Target, actor string, upTo int)
 	}
 	head := highest(st.Applied)
 	ms, pending := upToVersion(ms, upTo), upToVersion(st.Pending, upTo)
+	// What is applied is this list and no later reading of it, so a migration
+	// saved over since the approval was read is seen here (#3753).
+	if at.Approved != "" && digest(ms) != at.Approved {
+		return nil, errRewritten
+	}
 	if len(pending) == 0 {
 		return &Applied{Versions: []int{}, Head: head}, nil
 	}
 	application.Enter(ctx, application.StepMigrations, 0, len(pending))
-	if _, err := k.PlanMigrations(ctx, connection, schema, pending); err != nil {
+	if err := at.try(ctx, k, pending); err != nil {
 		s.planFailed(ctx, at, actor, pending[0].Version, err)
 		return nil, &FailedError{Err: err, Undone: []int{}, Left: []int{}}
 	}
-	o := s.options(ctx, connection, schema, actor, postgreskit.EventApplied)
+	o := s.options(ctx, at, actor, postgreskit.EventApplied)
 	o.OnDone = counting(ctx, o.OnDone, len(pending))
 	done, err := k.Apply(ctx, o, ms)
 	if err != nil {
@@ -259,7 +306,7 @@ func (s *Schema) Baseline(ctx context.Context, at Target, actor string, upTo int
 	if err != nil {
 		return fmt.Errorf("reading the schema's migrations: %w", err)
 	}
-	o := s.options(ctx, at.Connection, at.Schema, actor, postgreskit.EventApplied)
+	o := s.options(ctx, at, actor, postgreskit.EventApplied)
 	o.MarkOnly = true
 	if _, err := k.Apply(ctx, o, upToVersion(ms, upTo)); err != nil {
 		return fmt.Errorf("recording the new schema's baseline: %w", err)
@@ -277,7 +324,7 @@ type target struct {
 
 // undo reverts what a failed apply did, down to at.before.
 func (s *Schema) undo(ctx context.Context, k Kit, at target, done []postgreskit.Migration, cause error) error {
-	connection, schema, actor, before := at.at.Connection, at.at.Schema, at.actor, at.before
+	before := at.before
 	failed := &FailedError{Err: cause, Undone: []int{}, Left: versions(done)}
 	if len(done) == 0 {
 		failed.Left = []int{}
@@ -291,11 +338,11 @@ func (s *Schema) undo(ctx context.Context, k Kit, at target, done []postgreskit.
 	if missing := withoutDown(done); len(missing) > 0 {
 		return failed
 	}
-	ms, err := s.Store.List(context.WithoutCancel(ctx), connection, at.at.Source)
+	ms, err := s.Store.List(context.WithoutCancel(ctx), at.at.Connection, at.at.Source)
 	if err != nil {
 		return failed
 	}
-	o := s.options(ctx, connection, schema, actor, postgreskit.EventReverted)
+	o := s.options(ctx, at.at, at.actor, postgreskit.EventReverted)
 	o.Only = versions(done)
 	reverted, revertErr := k.Revert(context.WithoutCancel(ctx), o, ms, before)
 	failed.Undone = versions(reverted)
@@ -352,7 +399,6 @@ func (s *Schema) Rollback(ctx context.Context, connection, schema, actor string,
 // migrations that run in a transaction are first run together in one that is
 // rolled back, so one that fails is found before anything changes.
 func (s *Schema) RollbackIn(ctx context.Context, at Target, actor string, back Back) (*Reverted, error) {
-	connection, schema := at.Connection, at.Schema
 	k, err := s.kit()
 	if err != nil {
 		return nil, err
@@ -363,7 +409,7 @@ func (s *Schema) RollbackIn(ctx context.Context, at Target, actor string, back B
 	}
 	head := highest(st.Applied)
 	r := reverts(ms, st, back)
-	if err := r.refusal(schema, back); err != nil {
+	if err := r.refusal(at.Schema, back); err != nil {
 		return nil, err
 	}
 	if len(r.above) == 0 || r.kept != "" {
@@ -372,7 +418,7 @@ func (s *Schema) RollbackIn(ctx context.Context, at Target, actor string, back B
 	application.Enter(ctx, application.StepMigrations, 0, len(r.above))
 	try, untried := triable(downs(r.above))
 	if len(try) > 0 {
-		if _, err := k.PlanMigrations(ctx, connection, schema, try); err != nil {
+		if err := at.try(ctx, k, try); err != nil {
 			return nil, fmt.Errorf("taking back migrations %v would fail: %w", versions(r.above), err)
 		}
 	}
@@ -382,7 +428,7 @@ func (s *Schema) RollbackIn(ctx context.Context, at Target, actor string, back B
 	// Its caller may go from here on: a schema half taken back fits neither
 	// release (#3584).
 	ctx = context.WithoutCancel(ctx)
-	o := s.options(ctx, connection, schema, actor, postgreskit.EventReverted)
+	o := s.options(ctx, at, actor, postgreskit.EventReverted)
 	o.OnDone, o.Only = counting(ctx, o.OnDone, len(r.above)), versions(r.above)
 	reverted, err := k.Revert(ctx, o, ms, back.To)
 	if err != nil {
@@ -574,9 +620,10 @@ func keptReason(missing []int) string {
 
 // options are the apply options a release runs with: each step recorded in the
 // schema's history under the actor.
-func (s *Schema) options(ctx context.Context, connection, schema, actor, event string) postgreskit.ApplyOptions {
+func (s *Schema) options(ctx context.Context, at Target, actor, event string) postgreskit.ApplyOptions {
+	connection, schema := at.Connection, at.Schema
 	return postgreskit.ApplyOptions{
-		Connection: connection, Schema: schema, Actor: actor,
+		Connection: connection, Schema: schema, Actor: actor, Confined: at.Confined,
 		OnDone: func(m postgreskit.Migration, took time.Duration, err error) {
 			e := postgreskit.MigrationEvent{
 				Connection: connection, Schema: schema, Version: m.Version, Event: event,

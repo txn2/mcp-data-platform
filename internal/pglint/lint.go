@@ -153,6 +153,7 @@ func (l *linter) live(names []string) []string {
 const (
 	kwTable  = "table"
 	kwColumn = "column"
+	kwStats  = "statistics"
 	kwConstr = "constraint"
 )
 
@@ -453,6 +454,9 @@ type tok struct {
 	text string // what the token reads as: the identifier, a literal's content, the punctuation
 }
 
+// is reports whether t is the punctuation p.
+func (t tok) is(p string) bool { return t.word == "" && t.text == p }
+
 // toks is a statement's tokens.
 type toks []tok
 
@@ -474,7 +478,7 @@ func lex(s string) toks {
 func lexAt(s string, i int) (t tok, next int, keep bool) {
 	c := s[i]
 	switch {
-	case strings.IndexByte(" \t\n\r", c) >= 0:
+	case pglex.IsSpace(c):
 		return tok{}, i + 1, false
 	case pglex.SkipComment(s, i) > i:
 		return tok{}, pglex.SkipComment(s, i), false
@@ -496,9 +500,16 @@ func dollarEnd(s string, i int) int {
 	return pglex.SkipDollarQuoted(s, i)
 }
 
-// lexWord reads a word or unquoted identifier, lower-cased.
+// lexWord reads a word or unquoted identifier, lower-cased. A number ends where
+// its digits do: PostgreSQL before 15 reads "1THEN" as two words.
 func lexWord(s string, i int) (t tok, next int, keep bool) {
 	j := i
+	for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+		j++
+	}
+	if j > i {
+		return tok{word: s[i:j], text: s[i:j]}, j, true
+	}
 	for j < len(s) && (pglex.IsIdentByte(s[j]) || s[j] == '$') {
 		j++
 	}
@@ -658,11 +669,11 @@ func skipIfNotExists(ts toks, i int) int {
 const MigrationLockTimeout = 10 * time.Second
 
 // splitStatements cuts SQL into its top-level statements (pglex.Split),
-// dropping one that holds no keyword (only a comment).
+// dropping one that is only a comment.
 func splitStatements(sql string) []string {
 	var out []string
 	for _, s := range pglex.Split(sql) {
-		if pglex.FirstWord(s) != "" {
+		if !pglex.Blank(s) {
 			out = append(out, s)
 		}
 	}

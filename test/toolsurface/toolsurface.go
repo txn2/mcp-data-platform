@@ -125,7 +125,7 @@ var ActionEnums = map[string][]string{
 		// Filing it as a PDF or one self-contained file (#3001).
 		"export",
 	},
-	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete, "report"},
+	"manage_feedback": {"create", verbList, verbGet, "reply", "resolve", "request_validation", "respond_validation", "edit", verbDelete, "update", "report"},
 	toolMemoryManage:  {"update", "forget", verbList, "review_stale", "review_duplicates", "consolidate"},
 	"s3_object":       {verbGet, "metadata", "put", "copy", verbDelete, "presign"},
 	"notify":          {verbList, "send", "publish"},

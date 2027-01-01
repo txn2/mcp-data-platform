@@ -78,7 +78,7 @@ func (a *API) changeAcross(w http.ResponseWriter, r *http.Request) {
 func (p *WorkPatch) itemChange() workitem.ItemChange {
 	return workitem.ItemChange{
 		Title: p.Title, Text: p.Text, BaseVersion: p.BaseVersion, State: p.State, BlockedReason: p.BlockedReason,
-		BlockedBy: p.BlockedBy, Outcome: p.Outcome, Assignee: p.Assignee, Due: p.Due, Epic: p.Epic,
+		BlockedBy: p.BlockedBy, Outcome: p.Outcome, Assignee: p.Assignee, Start: p.Start, Due: p.Due, Epic: p.Epic,
 		Rank: p.Rank, Before: p.Before, After: p.After, Attributes: p.Attributes,
 	}
 }

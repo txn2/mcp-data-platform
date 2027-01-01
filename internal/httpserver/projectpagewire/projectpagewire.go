@@ -5,6 +5,7 @@ package projectpagewire
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/portal/library"
+	"github.com/txn2/mcp-data-platform/internal/portal/topics"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/itemlist"
 	"github.com/txn2/mcp-data-platform/internal/project/linkundo"
@@ -38,6 +40,8 @@ type Deps struct {
 	Links *linkundo.Service
 	// Pages is the pages of a project, nil without a knowledge store.
 	Pages *projectpages.Service
+	// Discusses is who reads the discussions of a project (#3597), nil for nobody.
+	Discusses func(actor project.Actor) (reads, sharedOnly bool)
 }
 
 // Mount serves the routes behind wrap.
@@ -52,6 +56,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 		Opened: func(ctx context.Context, actor project.Actor) (map[string]time.Time, error) {
 			return projectlist.Opened(ctx, p.DB(), reader(actor))
 		},
+		Topics: topicsOf(p.DB(), d.Discusses),
 	}
 	if d.Service.Attributes != nil {
 		list.Attributes = d.Service.Attributes
@@ -66,6 +71,21 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 		Items:    &itemlist.Service{DB: p.DB(), Projects: d.Service, Reader: reader},
 		Work:     &worklist.Service{DB: p.DB(), Work: d.Work, Now: time.Now},
 	}).Register(mux, wrap)
+}
+
+// topicsOf counts the topics of a project for whoever reads them: nobody of an
+// external persona, who is shown only what was opened to them, as no topic is.
+func topicsOf(db *sql.DB, discusses func(project.Actor) (reads, sharedOnly bool)) func(context.Context, project.Actor, string) (projectlist.Topics, bool, error) {
+	if discusses == nil {
+		return nil
+	}
+	return func(ctx context.Context, actor project.Actor, id string) (projectlist.Topics, bool, error) {
+		if reads, sharedOnly := discusses(actor); !reads || sharedOnly {
+			return projectlist.Topics{}, false, nil
+		}
+		isOpen, isNew, err := topics.Counted(ctx, db, id, strings.ToLower(actor.Email))
+		return projectlist.Topics{Open: isOpen, New: isNew}, err == nil, err
+	}
 }
 
 // Directory reads everyone who has signed in, with the personas they would hold

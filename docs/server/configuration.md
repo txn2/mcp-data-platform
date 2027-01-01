@@ -457,6 +457,13 @@ auth:
 | `browser_session.domain` | string | - | Cookie domain restriction |
 | `browser_session.same_site` | string | `lax` | Cookie `SameSite` mode: `lax`, `strict`, or `none`. `none` requires `secure: true` and disables the browser's built-in CSRF defense (see below) |
 
+How long a sign-in of the desktop app lasts is set beside it, in `auth.desktop_session` (#3720). See [Desktop App](desktop-app.md).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `desktop_session.idle` | duration | `720h` | A sign-in of the desktop app ends when the app was not used for this long |
+| `desktop_session.max` | duration | `2160h` | A sign-in of the desktop app ends after this long in any case |
+
 The portal UI automatically detects OIDC availability and shows an SSO button. API key authentication remains as a fallback. MCP protocol clients are unaffected — browser sessions only apply to the portal HTTP endpoints.
 
 #### Sending sign-in straight to the identity provider
@@ -476,7 +483,7 @@ portal:
 The public branding endpoint (`GET /api/v1/admin/public/branding`) reports `login_redirect` (true only when the setting and OIDC browser sign-in are both on) and `allow_api_key_login` beside `oidc_enabled`; the login screen reads them there.
 
 !!! warning "Session Limitations"
-    Sessions are stateless (no server-side store). Individual sessions cannot be revoked. Rotating `signing_key` invalidates all active sessions. Users must re-authenticate after TTL expires.
+    Sessions are stateless (no server-side store). Individual sessions cannot be revoked. Rotating `signing_key` invalidates all active sessions. Users must re-authenticate after TTL expires. A sign-in of the desktop app is kept in the database and can be ended on its own ([Desktop App](desktop-app.md)).
 
 #### CSRF Protection
 
@@ -708,6 +715,9 @@ portal:
   oidc_button_label: "Sign in with ACME Keycloak" # Login-screen SSO button text
   login_redirect: false         # Send signed-out visitors straight to the identity provider
   allow_api_key_login: true     # Keep /portal/?login=api_key offering the API key form
+  desktop:
+    enabled: true               # People may use Plexara Desktop with this deployment
+    name: "ACME"                # The name of its tab in the app
   logo: https://example.com/logo.svg              # Logo URL (fallback for both themes)
   logo_light: https://example.com/logo-light.svg  # Logo for light theme
   logo_dark: https://example.com/logo-dark.svg    # Logo for dark theme
@@ -760,6 +770,8 @@ portal:
 | `feedback.standalone_recipients` | list | `[]` | Who hears about a General feedback post until an administrator saves the list (#2603): each entry an email address, `persona:<name>` or `channel:<name>`. Empty seeds the administrator persona. See [Feedback](../portal/feedback.md#who-hears-about-a-reply) |
 | `login_redirect` | bool | `false` | Send a signed-out visitor straight to the identity provider instead of the login screen. In force only when `auth.oidc.enabled` and `auth.browser_session.enabled` are both on; set without them it is logged as a configuration warning (`login_redirect_ignored`) and ignored. See [Sending sign-in straight to the identity provider](#sending-sign-in-straight-to-the-identity-provider) |
 | `allow_api_key_login` | bool | `true` | With `login_redirect` on, whether `/portal/?login=api_key` still shows the login screen with the API key form. Set `false` and that address is sent to the identity provider like any other. It changes only the portal login screen: API keys keep working on the MCP endpoint and the REST API |
+| `desktop.enabled` | bool | `false` | Whether people may use the desktop app with this deployment (#3720). Needs `auth.oidc.enabled`, `auth.browser_session.enabled`, `database.dsn` and `public_base_url`; startup fails naming the one that is missing. See [Desktop App](desktop-app.md) |
+| `desktop.name` | string | `brand_name`, else `title` | The name of the deployment's tab in the desktop app, at most 60 characters |
 | `logo` | string | - | URL to the logo image, in any format (used for both themes if no theme-specific logo is set). Also the platform brand mark on the public viewer and the share pages, which link it. The built-in MCP Apps cannot link it — a sandboxed iframe blocks external loads — so it is fetched once at startup and written into their config inline, and a fetch that fails logs one warning |
 | `logo_light` | string | - | URL to logo for light theme (overrides `logo`) |
 | `logo_dark` | string | - | URL to logo for dark theme (overrides `logo`) |
@@ -1185,7 +1197,7 @@ toolkits:
 |-------|------|---------|-------------|
 | `endpoint_url` | string | - | **Required.** The full URL documents are POSTed to. Unlike an HTTP API's `base_url` this is the whole address: a GraphQL endpoint has exactly one |
 | `description` | string | endpoint URL | Human-readable description, surfaced by `list_connections` and the admin UI |
-| `auth_mode` | string | `none` | `none`, `bearer`, `api_key`, `basic`, `signed_jwt`, `oauth`, `mtls`. Same keys, defaults and at-rest encryption as an `api` connection's — both kinds read them through one shared implementation. `signed_jwt` mints a short-lived assertion per call from an identifier and a signing key; see [Signed JWT upstreams](signed-jwt-auth.md). `oauth` with `oauth_grant: jwt_bearer` exchanges such an assertion for an access token; see [OAuth JWT bearer grant](api-gateway.md#oauth-jwt-bearer-grant-rfc-7523) |
+| `auth_mode` | string | `none` | `none`, `bearer`, `api_key`, `basic`, `signed_jwt`, `hmac`, `aws_sigv4`, `session_login`, `oauth`, `mtls`. Same keys, defaults and at-rest encryption as an `api` connection's — both kinds read them through one shared implementation. `signed_jwt` mints a short-lived assertion per call from an identifier and a signing key; see [Signed JWT upstreams](signed-jwt-auth.md). `oauth` with `oauth_grant: jwt_bearer` exchanges such an assertion for an access token; see [OAuth JWT bearer grant](api-gateway.md#oauth-jwt-bearer-grant-rfc-7523) |
 | `static_headers` | map | `{}` | Headers attached to every outbound request, in addition to whatever `auth_mode` contributes. This is where an upstream's tenant or folder routing goes, and where a `User-Agent` other than the platform's default `mcp-data-platform/<version>` is pinned for an endpoint whose firewall refuses it. Operator-owned; a model can neither set nor override them. Encrypted at rest |
 | `connect_timeout` | duration | `10s` | Dial timeout |
 | `call_timeout` | duration | `60s` | Per-call timeout. A caller's `timeout_seconds` may lower it, never raise it; a higher one is reported as capped (`timeout_applied_seconds`, `timeout_capped_by`) |

@@ -17,6 +17,19 @@ import (
 // change runs fn in one transaction, with the project events it returns
 // written in it.
 func (s *Service) change(ctx context.Context, fn func(tx *sql.Tx) ([]projectevent.Event, error)) error {
+	return s.changeAssigning(ctx, "", nil, fn)
+}
+
+// changeAssigning is change for one in which by may make people the assignees of
+// work: they are told of it in the same transaction, after everything else in it.
+func (s *Service) changeAssigning(ctx context.Context, by string, people []string, fn func(tx *sql.Tx) ([]projectevent.Event, error)) error {
+	told := func(context.Context, *sql.Tx, []projectevent.Event) error { return nil }
+	if s.Assigned != nil && len(people) > 0 {
+		var err error
+		if told, err = s.Assigned(ctx, by, people); err != nil {
+			return err
+		}
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin work change: %w", err)
@@ -30,6 +43,9 @@ func (s *Service) change(ctx context.Context, fn func(tx *sql.Tx) ([]projecteven
 		return err
 	}
 	if err := projectevent.Write(ctx, tx, events...); err != nil {
+		return err
+	}
+	if err := told(ctx, tx, events); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -103,15 +119,17 @@ func given(named *string, checked string) *string {
 
 // values is what a work item holds besides its text, by key.
 type values struct {
-	state, assignee, due, reason, blockedBy, outcome string
+	state, assignee, reason, blockedBy, outcome string
+	dates
 }
 
-// start is the values a new item starts with.
-func (v values) start(pageID string) []workpage.Value {
+// first is the values a new item starts with.
+func (v values) first(pageID string) []workpage.Value {
 	out := []workpage.Value{}
 	for _, x := range []workpage.Value{
 		{Attr: worksql.State, Text: worksql.OptionWork + v.state},
 		{Attr: worksql.Assignee, Text: v.assignee},
+		{Attr: worksql.Start, Text: v.start},
 		{Attr: worksql.Due, Text: v.due},
 		{Attr: worksql.BlockedReason, Text: v.reason},
 		{Attr: worksql.BlockedBy, Text: v.blockedBy},
@@ -130,6 +148,7 @@ func (v values) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was val
 	for _, w := range []struct{ attr, now, then string }{
 		{worksql.State, worksql.OptionWork + v.state, worksql.OptionWork + was.state},
 		{worksql.Assignee, v.assignee, was.assignee},
+		{worksql.Start, v.start, was.start},
 		{worksql.Due, v.due, was.due},
 		{worksql.BlockedReason, v.reason, was.reason},
 		{worksql.BlockedBy, v.blockedBy, was.blockedBy},
@@ -154,13 +173,12 @@ func outcomeID(key string) string {
 }
 
 // events is the history v's change from was makes: before and after values of
-// the state, the assignee and the due date only.
+// the state, the assignee and the dates only.
 func (v values) events(e projectevent.Event, was values) []projectevent.Event {
 	out := []projectevent.Event{}
 	for _, c := range []struct{ action, now, then string }{
 		{projectevent.WorkState, v.state, was.state},
 		{projectevent.WorkAssigned, v.assignee, was.assignee},
-		{projectevent.WorkDue, v.due, was.due},
 	} {
 		if c.now != c.then {
 			ev := e
@@ -168,22 +186,27 @@ func (v values) events(e projectevent.Event, was values) []projectevent.Event {
 			out = append(out, ev)
 		}
 	}
+	if ev, changed := projectevent.OfWork.Said(e, was.both(), v.both()); changed {
+		out = append(out, ev)
+	}
 	return out
 }
 
 // epicValues is what an epic holds besides its text.
 type epicValues struct {
-	status, owner, due string
+	status, owner string
+	dates
 }
 
-// write sets every value of v that differs from was, or every one when fresh.
-func (v epicValues) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was epicValues, fresh bool) error {
+// write sets every value of v that differs from was, the zero one for a new epic.
+func (v epicValues) write(ctx context.Context, tx *sql.Tx, pw workpage.Edit, was epicValues) error {
 	for _, w := range []struct{ attr, now, then string }{
 		{worksql.EpicStatus, worksql.OptionEpic + v.status, worksql.OptionEpic + was.status},
 		{worksql.EpicOwner, v.owner, was.owner},
+		{worksql.EpicStart, v.start, was.start},
 		{worksql.EpicDue, v.due, was.due},
 	} {
-		if w.now == w.then && !fresh {
+		if w.now == w.then {
 			continue
 		}
 		if err := workpage.SetValue(ctx, tx, pw, w.attr, w.now); err != nil {
@@ -198,13 +221,15 @@ func (v epicValues) events(e projectevent.Event, was epicValues) []projectevent.
 	for _, c := range []struct{ action, now, then string }{
 		{projectevent.EpicStatus, v.status, was.status},
 		{projectevent.EpicOwner, v.owner, was.owner},
-		{projectevent.EpicDue, v.due, was.due},
 	} {
 		if c.now != c.then {
 			ev := e
 			ev.Action, ev.From, ev.To = c.action, c.then, c.now
 			out = append(out, ev)
 		}
+	}
+	if ev, changed := projectevent.OfEpic.Said(e, was.both(), v.both()); changed {
+		out = append(out, ev)
 	}
 	return out
 }

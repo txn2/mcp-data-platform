@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toasts } from "@/components/ui/toast";
 import { hushToast } from "@/lib/toast";
 import { approvalHandlers } from "@/mocks/handlers/approvals";
-import { inBase } from "@/lib/inApp";
+import { inBase, wayOf } from "@/lib/inApp";
 import { inboxHandlers } from "@/mocks/handlers/inbox";
 import { sharedHandlers } from "@/mocks/handlers/shared";
 import { threadHandlers } from "@/mocks/handlers/threads";
@@ -13,7 +13,7 @@ import { useAuthStore } from "@/stores/auth";
 import { signIn } from "@/test/applicationHarness";
 import { renderAt, serve } from "@/test/serve";
 import { InboxPage } from "./InboxPage";
-import { groupOf, wayOf, wayTo } from "./NotificationsTab";
+import { groupOf, wayTo } from "./NotificationsTab";
 
 const API = "/api/v1/portal";
 const down = (path: string, status = 500) => http.all(`${API}${path}`, () => HttpResponse.json({ detail: "the database did not answer" }, { status }));
@@ -224,6 +224,42 @@ describe("Recent and General (#3307, #3308)", () => {
     open("/feedback#recent");
     expect(await screen.findByRole("tab", { name: /Waiting/, selected: true })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Recent" })).toBeNull();
+  });
+});
+
+describe("a topic of a project (#3597)", () => {
+  const row = { id: "tpc-1", kind: "comment", status: "open", must_close: false, about: { type: "project", id: "prj_web", name: "Which slate" }, author_email: "lisa.chang@example.com", excerpt: "The dark one?", answers: 2, created_at: "2026-12-30T10:00:00Z", last_at: "2026-12-30T11:00:00Z", new: true };
+  const event = { id: "e1", thread_id: "tpc-1", event_type: "comment", author_id: "l", author_email: "lisa.chang@example.com", body: "The dark one?", created_at: "2026-12-30T10:00:00Z" };
+  const answering = (status: string) => [
+    http.get(`${API}/threads/list`, () => HttpResponse.json({ items: [{ ...row, status }], total: 1, all: 1, page: 1, per_page: 50, filters: {} })),
+    http.get(`${API}/threads/tpc-1/conversation`, () => HttpResponse.json({ ...row, status, events: [event] })),
+    http.get(`${API}/threads/tpc-1/events`, () => HttpResponse.json({ data: [event], total: 1 })),
+    http.get(`${API}/threads/tpc-1`, () => HttpResponse.json({ id: "tpc-1", kind: "comment", target_type: "project", project_id: "prj_web", title: "Which slate", author_id: "l", author_email: "lisa.chang@example.com", status, visibility: "internal", requires_resolution: false, validation_state: "none", created_at: row.created_at, updated_at: row.last_at, permissions: { change_status: false } })),
+  ];
+
+  it("is a row that says so, opens beside the list, and is answered there", async () => {
+    const sent = open("/feedback#recent", ...answering("open"));
+    const item = (await screen.findByText("Which slate")).closest("li")!;
+    await waitFor(() => expect(item).toHaveTextContent("Topic by Lisa Chang"));
+    expect(item).toHaveTextContent("2 answers");
+    fireEvent.click(within(item).getByRole("link", { name: /Which slate/ }));
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByRole("link", { name: "Open topic" })).toHaveAttribute("href", inBase("/projects/prj_web/discussions/tpc-1"));
+    expect(await within(panel).findByRole("textbox")).toBeInTheDocument();
+    // An administrator is offered nothing that a topic refuses.
+    expect(within(panel).queryByRole("button", { name: "More actions for this thread" })).toBeNull();
+    await waitFor(() => expect(sent.some((r) => r.path.endsWith("/threads/tpc-1/read"))).toBe(true));
+  });
+
+  it("that is closed is read, and offers no reply", async () => {
+    open("/feedback#recent", ...answering("resolved"));
+    const item = (await screen.findByText("Which slate")).closest("li")!;
+    expect(item).toHaveTextContent("Closed");
+    fireEvent.click(within(item).getByRole("link", { name: /Which slate/ }));
+    const panel = await screen.findByRole("dialog");
+    expect(await within(panel).findByText(/The topic is closed/)).toBeInTheDocument();
+    await within(panel).findByText("The dark one?");
+    expect(within(panel).queryByRole("textbox")).toBeNull();
   });
 });
 

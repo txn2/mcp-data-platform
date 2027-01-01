@@ -47,6 +47,11 @@ func (e *envs) RemoveEnvironment(_ context.Context, id, name string) error {
 
 func (e *envs) SetEnvironmentRelease(_ context.Context, id string, m application.Move) error {
 	env, _, _ := e.app(id).EnvironmentNamed(m.Environment)
+	if m.Spend != nil { // in the transaction of the move
+		if err := m.Spend(context.Background(), nil); err != nil {
+			return err
+		}
+	}
 	env.Release = m.Number
 	return nil
 }

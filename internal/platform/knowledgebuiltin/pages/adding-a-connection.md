@@ -161,6 +161,34 @@ the platform runs on tries a refused sign-in once, then waits 30 seconds, so a
 wrong password does not lock the account; calls in that time get the same
 failure. After correcting the secret, wait 30 seconds before testing again.
 
+## Sign requests for AWS
+
+An AWS service, an API behind API Gateway with IAM authorization, and a file
+store that checks the same signature take `auth_mode: aws_sigv4`. Store the
+secret access key under **Admin > Secrets**, allowed on this connection:
+
+```json
+{"description": "Order queues in SQS",
+ "config": {
+   "base_url": "https://sqs.eu-central-1.amazonaws.com",
+   "auth_mode": "aws_sigv4",
+   "aws_region": "eu-central-1",
+   "aws_service": "sqs",
+   "aws_access_key_id": "AKIAIOSFODNN7EXAMPLE",
+   "aws_secret_access_key": "{{secret:order-queues-key}}",
+   "probe_path": "/?Action=ListQueues&Version=2012-11-05"}}
+```
+
+`aws_service` is the short name in the signature, usually the first part of the
+address: `execute-api` for API Gateway, `sqs`, `sns`, `lambda`, `s3`. Set
+`probe_path` to something that only reads: many services answer `/` without
+looking at the key, so the test would not prove it. A call sets no
+`Authorization` and no `X-Amz-*` header but two: `X-Amz-Target`, in which
+DynamoDB and Secrets Manager take the name of the operation, and
+`X-Amz-Invocation-Type` for Lambda. Every operation of such a service has the
+same path, so only the permissions of the key in IAM limit which ones a call may
+use. Temporary keys and roles are not supported.
+
 ## 5. Test it
 
 ```

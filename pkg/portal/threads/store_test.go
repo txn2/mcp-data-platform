@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,9 +38,9 @@ func TestSearchThreads(t *testing.T) {
 		now := time.Now()
 		rows := sqlmock.NewRows(threadColumnNames).
 			AddRow("thr_1", "correction", "asset", nil, nil, nil, nil, nil, nil,
-				"amount is gross", "u1", "a@example.com", "open", false, "none", nil, now, now, nil, "internal")
+				"amount is gross", "u1", "a@example.com", "open", false, "none", nil, now, now, nil, "internal", nil, "{}", false, nil)
 		mock.ExpectQuery("SELECT .* FROM portal_threads").
-			WithArgs("a@example.com", "%amount%", 5).
+			WithArgs("a@example.com", "%amount%", "%amount%").
 			WillReturnRows(rows)
 
 		got, err := store.SearchThreads(context.Background(), "a@example.com", "amount", 5)
@@ -63,7 +64,7 @@ func TestSearchThreads(t *testing.T) {
 	t.Run("non-positive limit defaults", func(t *testing.T) {
 		store, mock := newThreadStoreMock(t)
 		mock.ExpectQuery("SELECT .* FROM portal_threads").
-			WithArgs("a@example.com", "%x%", defaultThreadSearchLimit).
+			WithArgs("a@example.com", "%x%", "%x%").
 			WillReturnRows(sqlmock.NewRows(threadColumnNames))
 		got, err := store.SearchThreads(context.Background(), "a@example.com", "x", 0)
 		require.NoError(t, err)
@@ -118,15 +119,10 @@ func TestThreadStoreListThreads(t *testing.T) {
 
 	mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery("FROM portal_threads t").
-		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "kind", "target_type", "asset_id", "collection_id", "prompt_id", "knowledge_page_id", "anchor", "target_version",
-			"title", "author_id", "author_email", "status", "requires_resolution", "validation_state", "insight_id",
-			"created_at", "updated_at", "deleted_at", "visibility",
-			"event_count", "last_event_at", "last_event_type", "first_body",
-		}).AddRow(
+		WillReturnRows(sqlmock.NewRows(slices.Concat(threadColumnNames, []string{"event_count", "last_event_at", "last_event_type", "first_body"})).AddRow(
 			"thr_1", ThreadKindComment, targetTypeAsset, "asset_1", nil, nil, nil, []byte(`{"type":"text_quote","exact":"x"}`), 3,
 			"title", "u1", "u1@example.com", ThreadStatusOpen, false, "none", nil,
-			now, now, nil, VisibilityInternal,
+			now, now, nil, VisibilityInternal, nil, "{}", false, nil,
 			2, now, EventTypeComment, "\n  The totals are off by one.\nSecond line",
 		))
 
@@ -148,14 +144,10 @@ func TestThreadStoreGetThread(t *testing.T) {
 
 	mock.ExpectQuery("FROM portal_threads WHERE id").
 		WithArgs("thr_1").
-		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "kind", "target_type", "asset_id", "collection_id", "prompt_id", "knowledge_page_id", "anchor", "target_version",
-			"title", "author_id", "author_email", "status", "requires_resolution", "validation_state", "insight_id",
-			"created_at", "updated_at", "deleted_at", "visibility",
-		}).AddRow(
+		WillReturnRows(sqlmock.NewRows(threadColumnNames).AddRow(
 			"thr_1", ThreadKindQuestion, targetTypeStandalone, nil, nil, nil, nil, nil, nil,
 			"", "u1", "u1@example.com", ThreadStatusOpen, false, "none", nil,
-			now, now, nil, VisibilityShared,
+			now, now, nil, VisibilityShared, nil, "{}", false, nil,
 		))
 
 	got, err := store.GetThread(context.Background(), "thr_1")

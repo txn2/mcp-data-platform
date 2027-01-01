@@ -20,8 +20,11 @@ import (
 type fakeFollowers struct {
 	people    []string
 	ofProject bool
+	workAt    string
 	err       error
 }
+
+func (f fakeFollowers) WorkAt(context.Context, string) string { return f.workAt }
 
 func (f fakeFollowers) Followers(context.Context, string) (people []string, ofProject bool, err error) {
 	return f.people, f.ofProject, f.err
@@ -56,6 +59,26 @@ func TestFollowersAreTold(t *testing.T) {
 			assert.Equal(t, c.comment, recipientsOf(queue.snapshot(), notification.CategoryComment))
 			assert.Subset(t, c.status, n.tookPart(context.Background(), pageThread))
 			assert.Subset(t, n.tookPart(context.Background(), pageThread), c.status)
+		})
+	}
+}
+
+// A comment on an epic or a work item leads to its own page, where its
+// discussion is, and one on any other page to the page in Knowledge (#3596).
+func TestWhereACommentOnAPageLeads(t *testing.T) {
+	for name, c := range map[string]struct {
+		followers PageFollowers
+		want      string
+	}{
+		"a work item":     {fakeFollowers{workAt: "/projects/prj_1/work/OPS-42"}, "/portal/projects/prj_1/work/OPS-42"},
+		"any other page":  {fakeFollowers{}, "/portal/knowledge/pages/kp1"},
+		"nobody can tell": {nil, "/portal/knowledge/pages/kp1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n, _ := bridgeUnderTest(t, pageStores(c.followers, fakeReach{}), "https://portal.example.com")
+			got := n.resolveThreadTarget(context.Background(), pageThread)
+			require.NotNil(t, got)
+			assert.Equal(t, "https://portal.example.com"+c.want, got.link)
 		})
 	}
 }
@@ -129,17 +152,17 @@ func TestStillOpens(t *testing.T) {
 	var none *Handle
 	none.TellOnly(still)
 	h := &Handle{}
-	says(true, h.mayTell, row("left@b.io", notification.KindComment, page), "everybody, until a rule is set")
+	says(true, h.MayTell, row("left@b.io", notification.KindComment, page), "everybody, until a rule is set")
 	h.TellOnly(still)
-	says(false, h.mayTell, row("left@b.io", notification.KindComment, page), "the rule")
+	says(false, h.MayTell, row("left@b.io", notification.KindComment, page), "the rule")
 	budgets := false
 	h.TellOnly(func(_ context.Context, n notification.Notification) (bool, error) {
 		return n.Payload.Kind != notification.KindBudget || budgets, nil
 	})
-	says(false, h.mayTell, row("left@b.io", notification.KindComment, page), "the first rule still holds")
-	says(false, h.mayTell, row("left@b.io", notification.KindBudget, nil), "the second one")
+	says(false, h.MayTell, row("left@b.io", notification.KindComment, page), "the first rule still holds")
+	says(false, h.MayTell, row("left@b.io", notification.KindBudget, nil), "the second one")
 	budgets = true
-	says(true, h.mayTell, row("left@b.io", notification.KindBudget, nil), "both rules")
-	_, err = h.mayTell(ctx, row("unread@b.io", notification.KindComment, page))
+	says(true, h.MayTell, row("left@b.io", notification.KindBudget, nil), "both rules")
+	_, err = h.MayTell(ctx, row("unread@b.io", notification.KindComment, page))
 	require.ErrorIs(t, err, down, "one judge that could not judge")
 }

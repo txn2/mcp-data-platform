@@ -38,6 +38,7 @@ const (
 	targetTypeCollection    = "collection"
 	targetTypePrompt        = "prompt"
 	targetTypeKnowledgePage = "knowledge_page"
+	targetTypeProject       = "project"
 	targetTypeStandalone    = "standalone"
 )
 
@@ -138,8 +139,9 @@ func DeriveFirstEventType(kind string) string {
 }
 
 // Thread is a tracked feedback work item with a target, a lifecycle, and a
-// typed event timeline. Exactly one of AssetID/CollectionID/PromptID is set for
-// asset/collection/prompt target types; all are empty for standalone.
+// typed event timeline. Exactly one target id is set, the one TargetType names;
+// all are empty for standalone. A thread about a project is a topic of its
+// Discussions (#3597), with a title.
 type Thread struct {
 	ID                 string          `json:"id" example:"thr_01HK7R8Z"`
 	Kind               string          `json:"kind" example:"correction"`
@@ -148,6 +150,7 @@ type Thread struct {
 	CollectionID       string          `json:"collection_id,omitempty"`
 	PromptID           string          `json:"prompt_id,omitempty"`
 	KnowledgePageID    string          `json:"knowledge_page_id,omitempty"`
+	ProjectID          string          `json:"project_id,omitempty"`
 	Anchor             json.RawMessage `json:"anchor,omitempty" swaggertype:"object"`
 	TargetVersion      int             `json:"target_version,omitempty"`
 	Title              string          `json:"title,omitempty"`
@@ -163,6 +166,11 @@ type Thread struct {
 	// Visibility is internal or shared (#2227): people of an external persona
 	// never see an internal thread, and a thread one of them opens is shared.
 	Visibility string `json:"visibility" example:"internal"`
+	// Tags, Pinned and AnswerEventID are a topic's: its tags, whether it stands
+	// first in its project's list, and the reply that was marked as the answer.
+	Tags          []string `json:"tags,omitempty"`
+	Pinned        bool     `json:"pinned,omitempty"`
+	AnswerEventID string   `json:"answer_event_id,omitempty"`
 }
 
 // Thread visibilities (#2227).
@@ -190,6 +198,8 @@ func (t *Thread) TargetID() string {
 		return t.CollectionID
 	case t.PromptID != "":
 		return t.PromptID
+	case t.ProjectID != "":
+		return t.ProjectID
 	default:
 		return t.KnowledgePageID
 	}
@@ -249,6 +259,7 @@ type ThreadFilter struct {
 	CollectionID       string
 	PromptID           string
 	KnowledgePageID    string
+	ProjectID          string
 	Kind               string
 	Status             string
 	RequiresResolution *bool
@@ -273,6 +284,9 @@ type ThreadFilter struct {
 	// not deleted to the target-id OR group (#2908). Whatever the filter, a
 	// thread on a page the caller may not read is never listed.
 	IncludeKnowledgePages bool
+	// IncludeProjects adds the topics of every project the caller opens to the
+	// target-id OR group (#3597).
+	IncludeProjects bool
 	// IncludeStandalone adds standalone-channel threads to the target-id OR group
 	// (used by the agent feedback feed, which spans the caller's artifacts AND the
 	// shared general channel). On its own it matches all standalone threads.
@@ -391,8 +405,8 @@ type ThreadStore interface {
 	Signoffs(ctx context.Context, targetType, targetID string, sharedOnly bool) ([]Signer, error)
 }
 
-// Signer is a person who signed off: the id and address their approval was
-// written under.
+// Signer is a person who signed off, or closed a topic or opened it again: the id
+// and address that was written under.
 type Signer struct {
 	ID    string
 	Email string
@@ -424,8 +438,8 @@ func (s *postgresThreadStore) CreateThread(ctx context.Context, t Thread, first 
 	insertThread := `
 		INSERT INTO portal_threads
 		(id, kind, target_type, asset_id, collection_id, prompt_id, knowledge_page_id, anchor, target_version,
-		 title, author_id, author_email, status, requires_resolution, validation_state, visibility)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		 title, author_id, author_email, status, requires_resolution, validation_state, visibility, project_id, tags)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		RETURNING created_at, updated_at
 	`
 	if err := tx.QueryRowContext(ctx, insertThread,
@@ -433,7 +447,7 @@ func (s *postgresThreadStore) CreateThread(ctx context.Context, t Thread, first 
 		nullString(t.AssetID), nullString(t.CollectionID), nullString(t.PromptID), nullString(t.KnowledgePageID),
 		nullJSON(t.Anchor), nullInt(t.TargetVersion),
 		t.Title, t.AuthorID, t.AuthorEmail, statusOrDefault(t.Status), t.RequiresResolution, validationOrDefault(t.ValidationState),
-		visibilityOrDefault(t.Visibility),
+		visibilityOrDefault(t.Visibility), nullString(t.ProjectID), tagsOrNone(t.Tags),
 	).Scan(&t.CreatedAt, &t.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("inserting thread: %w", err)
 	}
@@ -455,7 +469,7 @@ func (s *postgresThreadStore) ListThreads(ctx context.Context, filter ThreadFilt
 		return nil, 0, err
 	}
 
-	qb := onReadablePages(ctx, applyThreadFilter(psq.Select(
+	qb := onReadable(ctx, applyThreadFilter(psq.Select(
 		aliasedThreadColumns("t"),
 		"COALESCE(e.event_count, 0)",
 		"COALESCE(e.last_event_at, t.created_at)",
@@ -506,7 +520,7 @@ func (s *postgresThreadStore) ListThreads(ctx context.Context, filter ThreadFilt
 }
 
 func (s *postgresThreadStore) countThreads(ctx context.Context, filter ThreadFilter) (int, error) {
-	qb := onReadablePages(ctx, applyThreadFilter(psq.Select("COUNT(*)").From("portal_threads t"), filter)).
+	qb := onReadable(ctx, applyThreadFilter(psq.Select("COUNT(*)").From("portal_threads t"), filter)).
 		Where(sq.Eq{"t.deleted_at": nil})
 	query, args, err := qb.ToSql()
 	if err != nil {
@@ -536,8 +550,10 @@ const defaultThreadSearchLimit = 10
 // SearchThreads returns the owner's feedback threads whose title or any event
 // body matches the intent, newest-first. It is lexical (threads carry no
 // embedding) and owner-scoped by author email, so it never surfaces another
-// user's feedback. This is a separate capability used only by the unified-search
-// feedback provider, so it is not part of the ThreadStore interface.
+// user's feedback, nor what the owner wrote on a page they no longer open. The
+// topics of projects are searched by internal/portal/topics (#3597). This is a
+// separate capability used only by the unified-search feedback provider, so it
+// is not part of the ThreadStore interface.
 func (s *postgresThreadStore) SearchThreads(ctx context.Context, ownerEmail, intent string, limit int) ([]Thread, error) {
 	if ownerEmail == "" || strings.TrimSpace(intent) == "" {
 		return nil, nil
@@ -546,17 +562,17 @@ func (s *postgresThreadStore) SearchThreads(ctx context.Context, ownerEmail, int
 		limit = defaultThreadSearchLimit
 	}
 	pattern := "%" + intent + "%"
-	// #nosec G202 -- threadSelectColumns is a fixed package-internal column list, not user input
-	query := `SELECT ` + threadSelectColumns + `
-		FROM portal_threads
-		WHERE deleted_at IS NULL
-		  AND lower(author_email) = lower($1)
-		  AND (title ILIKE $2 OR EXISTS (
-		        SELECT 1 FROM portal_thread_events e
-		        WHERE e.thread_id = portal_threads.id AND e.deleted_at IS NULL AND e.body ILIKE $2))
-		ORDER BY updated_at DESC
-		LIMIT $3`
-	rows, err := s.db.QueryContext(ctx, query, ownerEmail, pattern, limit)
+	query, args, err := onReadable(ctx, psq.Select(aliasedThreadColumns("t")).From("portal_threads t")).
+		Where("t.deleted_at IS NULL").
+		Where("t.project_id IS NULL AND LOWER(t.author_email) = LOWER(?)", ownerEmail).
+		Where(`(t.title ILIKE ? OR EXISTS (
+			SELECT 1 FROM portal_thread_events e
+			WHERE e.thread_id = t.id AND e.deleted_at IS NULL AND e.body ILIKE ?))`, pattern, pattern).
+		OrderBy("t.updated_at DESC").Limit(uint64(max(limit, 1))).ToSql()
+	if err != nil {
+		return nil, fmt.Errorf("building the thread search: %w", err)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("searching threads: %w", err)
 	}
@@ -798,10 +814,12 @@ type threadActor struct {
 
 // linkInsightToThreadTx links one thread to the insight inside tx, returning
 // false (and no error) when the thread is missing, already deleted or on an
-// archived work item, whose discussion is only read.
+// archived work item, whose discussion is only read. Feedback is resolved by
+// it; a topic stays as it is, since people go on talking in it.
 func linkInsightToThreadTx(ctx context.Context, tx *sql.Tx, id, insightID string, actor threadActor) (bool, error) {
 	res, err := tx.ExecContext(ctx,
-		`UPDATE portal_threads SET insight_id = $1, status = $2, updated_at = NOW()
+		`UPDATE portal_threads SET insight_id = $1, updated_at = NOW(),
+		        status = CASE WHEN target_type = '`+targetTypeProject+`' THEN status ELSE $2 END
 		 WHERE id = $3 AND deleted_at IS NULL
 		   AND NOT EXISTS (SELECT 1 FROM project_work w WHERE w.page_id = knowledge_page_id AND w.archived_at IS NOT NULL)`,
 		insightID, ThreadStatusResolved, id)
@@ -1062,6 +1080,7 @@ func applyThreadTargetEq(qb sq.SelectBuilder, f ThreadFilter) sq.SelectBuilder {
 		{"t.collection_id", f.CollectionID},
 		{"t.prompt_id", f.PromptID},
 		{"t.knowledge_page_id", f.KnowledgePageID},
+		{"t.project_id", f.ProjectID},
 	}
 	for _, c := range cols {
 		if c.val != "" {
@@ -1102,12 +1121,16 @@ func applyThreadFilter(qb sq.SelectBuilder, f ThreadFilter) sq.SelectBuilder {
 	return qb
 }
 
-// onReadablePages leaves out the threads on knowledge pages the caller on ctx
-// may not read, by the rule every page read applies (knowledgepage), so a list
-// and its total agree with what the caller can open.
-func onReadablePages(ctx context.Context, qb sq.SelectBuilder) sq.SelectBuilder {
+// onReadable leaves out the threads on knowledge pages the caller on ctx may
+// not read and the topics of projects they do not open, by the rule every page
+// read applies (knowledgepage), so a list and its total agree with what the
+// caller can open.
+func onReadable(ctx context.Context, qb sq.SelectBuilder) sq.SelectBuilder {
 	if readable := knowledgepage.ReadableJoined(ctx, "t.knowledge_page_id"); readable != nil {
-		return qb.Where(readable)
+		qb = qb.Where(readable)
+	}
+	if opened := knowledgepage.InOpenedProject(ctx, "t.project_id"); opened != nil {
+		qb = qb.Where(opened)
 	}
 	return qb
 }
@@ -1188,10 +1211,6 @@ func applyThreadAuthorFilter(qb sq.SelectBuilder, f ThreadFilter) sq.SelectBuild
 // given asset, collection, or prompt ids (used by the worklist and the activity
 // feed, which span many targets). Returns nil when no id set is populated.
 func threadTargetIDsCond(f ThreadFilter) sq.Sqlizer {
-	if len(f.TargetAssetIDs) == 0 && len(f.TargetCollectionIDs) == 0 &&
-		len(f.TargetPromptIDs) == 0 && !f.IncludeStandalone && !f.IncludeKnowledgePages {
-		return nil
-	}
 	or := sq.Or{}
 	if len(f.TargetAssetIDs) > 0 {
 		or = append(or, sq.Eq{"t.asset_id": f.TargetAssetIDs})
@@ -1208,6 +1227,12 @@ func threadTargetIDsCond(f ThreadFilter) sq.Sqlizer {
 	if f.IncludeKnowledgePages {
 		or = append(or, sq.Expr(`t.target_type = ? AND EXISTS (SELECT 1 FROM portal_knowledge_pages kp
 			WHERE kp.id = t.knowledge_page_id AND kp.deleted_at IS NULL)`, targetTypeKnowledgePage))
+	}
+	if f.IncludeProjects {
+		or = append(or, sq.Eq{"t.target_type": targetTypeProject})
+	}
+	if len(or) == 0 {
+		return nil
 	}
 	return or
 }
@@ -1276,32 +1301,47 @@ func versionOf(created time.Time, edited sql.NullTime) string {
 	return strconv.FormatInt(created.UnixMicro(), decimal)
 }
 
-// touchThreadTx bumps a thread's updated_at within a transaction.
+// touchThreadTx bumps a thread's updated_at for something written in it, and
+// refuses it for a closed topic. The row lock it takes is the one a close holds,
+// so nothing is written in a topic after it was closed.
 func touchThreadTx(ctx context.Context, tx *sql.Tx, threadID string) error {
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE portal_threads SET updated_at = $1 WHERE id = $2`, time.Now(), threadID); err != nil {
+	res, err := tx.ExecContext(ctx,
+		`UPDATE portal_threads SET updated_at = $1
+		  WHERE id = $2 AND NOT (target_type = '`+targetTypeProject+`' AND status = '`+ThreadStatusResolved+`')`, time.Now(), threadID)
+	if err != nil {
 		return fmt.Errorf("touching thread: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf(errRowsAffected, err)
+	}
+	if n == 0 {
+		return ErrTopicClosed
 	}
 	return nil
 }
 
-func scanThread(row interface{ Scan(...any) error }, t *Thread) error {
-	var assetID, collectionID, promptID, knowledgePageID, insightID sql.NullString
+// scanThread reads the columns of threadColumnNames into t, and what a
+// statement selects after them into more.
+func scanThread(row interface{ Scan(...any) error }, t *Thread, more ...any) error {
+	var assetID, collectionID, promptID, knowledgePageID, projectID, insightID, answer sql.NullString
 	var anchor []byte
 	var targetVersion sql.NullInt64
 	var deletedAt sql.NullTime
-	if err := row.Scan(
+	if err := row.Scan(append([]any{
 		&t.ID, &t.Kind, &t.TargetType, &assetID, &collectionID, &promptID, &knowledgePageID, &anchor, &targetVersion,
 		&t.Title, &t.AuthorID, &t.AuthorEmail, &t.Status, &t.RequiresResolution, &t.ValidationState, &insightID,
-		&t.CreatedAt, &t.UpdatedAt, &deletedAt, &t.Visibility,
-	); err != nil {
+		&t.CreatedAt, &t.UpdatedAt, &deletedAt, &t.Visibility, &projectID, (*pq.StringArray)(&t.Tags), &t.Pinned, &answer,
+	}, more...)...); err != nil {
 		return fmt.Errorf("scanning thread row: %w", err)
 	}
 	t.AssetID = assetID.String
 	t.CollectionID = collectionID.String
 	t.PromptID = promptID.String
 	t.KnowledgePageID = knowledgePageID.String
+	t.ProjectID = projectID.String
 	t.InsightID = insightID.String
+	t.AnswerEventID = answer.String
 	if len(anchor) > 0 {
 		t.Anchor = anchor
 	}
@@ -1315,31 +1355,8 @@ func scanThread(row interface{ Scan(...any) error }, t *Thread) error {
 }
 
 func scanThreadWithMeta(rows *sql.Rows, tm *ThreadWithMeta) error {
-	var assetID, collectionID, promptID, knowledgePageID, insightID sql.NullString
-	var anchor []byte
-	var targetVersion sql.NullInt64
-	var deletedAt sql.NullTime
-	if err := rows.Scan(
-		&tm.ID, &tm.Kind, &tm.TargetType, &assetID, &collectionID, &promptID, &knowledgePageID, &anchor, &targetVersion,
-		&tm.Title, &tm.AuthorID, &tm.AuthorEmail, &tm.Status, &tm.RequiresResolution, &tm.ValidationState, &insightID,
-		&tm.CreatedAt, &tm.UpdatedAt, &deletedAt, &tm.Visibility,
-		&tm.EventCount, &tm.LastEventAt, &tm.LastEventType, &tm.FirstMessage,
-	); err != nil {
-		return fmt.Errorf("scanning thread row: %w", err)
-	}
-	tm.AssetID = assetID.String
-	tm.CollectionID = collectionID.String
-	tm.PromptID = promptID.String
-	tm.KnowledgePageID = knowledgePageID.String
-	tm.InsightID = insightID.String
-	if len(anchor) > 0 {
-		tm.Anchor = anchor
-	}
-	if targetVersion.Valid {
-		tm.TargetVersion = int(targetVersion.Int64)
-	}
-	if deletedAt.Valid {
-		tm.DeletedAt = &deletedAt.Time
+	if err := scanThread(rows, &tm.Thread, &tm.EventCount, &tm.LastEventAt, &tm.LastEventType, &tm.FirstMessage); err != nil {
+		return err
 	}
 	tm.FirstMessage = FirstLineSnippet(tm.FirstMessage)
 	return nil
@@ -1406,7 +1423,7 @@ func aliasedThreadColumns(alias string) string {
 var threadColumnNames = []string{
 	"id", "kind", "target_type", "asset_id", "collection_id", "prompt_id", "knowledge_page_id", "anchor", "target_version",
 	"title", "author_id", "author_email", "status", "requires_resolution", "validation_state", "insight_id",
-	"created_at", "updated_at", "deleted_at", "visibility",
+	"created_at", "updated_at", "deleted_at", "visibility", "project_id", "tags", "pinned", "answer_event_id",
 }
 
 var threadSelectColumns = strings.Join(threadColumnNames, ", ")
@@ -1444,6 +1461,14 @@ func visibilityOrDefault(v string) string {
 		return VisibilityShared
 	}
 	return VisibilityInternal
+}
+
+// tagsOrNone is tags as the column holds them, which is never null.
+func tagsOrNone(tags []string) any {
+	if tags == nil {
+		tags = []string{}
+	}
+	return pq.Array(tags)
 }
 
 // visibilityChangeMetadata records a visibility change on the timeline.

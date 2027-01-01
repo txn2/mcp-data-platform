@@ -51,7 +51,7 @@ export function Tools({ look, facets, total, onLook }: ToolsProps) {
       {filtersOf(part).map((f) => <FilterPanel key={f.id} filter={f} look={look} facets={facets} onChange={(values) => put(f.id, values)} />)}
       {isList && (
         <>
-          <Choose label="Due date" value={dueOf(list) || ANY} options={[{ value: ANY, label: "Any due date" }, ...DUES]} onChange={(v) => put("due", DUES.find((d) => d.value === v)?.is ?? [])} />
+          <Choose label="Due date" value={dueOf(list) || ANY} options={[{ value: ANY, label: "Any due date" }, ...DUES.filter((d) => !d.linked || d.value === dueOf(list))]} onChange={(v) => put("due", DUES.find((d) => d.value === v)?.is ?? [])} />
           <AttributeTermButton kind="work_item" filters={list.filters} onFilters={(filters) => onLook({ list: { ...list, filters, page: 1 } })} nouns={["work item", "work items"]} total={total} />
           {phone && <Sort look={look} onLook={onLook} />}
           <Choose className="md:ml-auto" label="Group" value={group} options={groupingsOf(part)} onChange={(v) => onLook({ group: v as WorkLook["group"], list: { ...list, page: 1 } })} />

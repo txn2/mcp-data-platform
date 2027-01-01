@@ -11,7 +11,7 @@ import { Note } from "@/components/ui/say";
 import { TextAreaField } from "@/components/ui/text-field";
 import { useEnvironmentFacts } from "@/api/applications/environments";
 import { plural } from "@/lib/values";
-import { lastOf, migrationsAt, type AppPage } from "../page/asks";
+import { asksToPromote, lastOf, migrationsAt, type AppPage } from "../page/asks";
 import { nameOfChange, siteName } from "../words";
 import { refusalIn, useWork } from "../work/work";
 import { NotYet, WorkSheet } from "../work/WorkSheet";
@@ -61,9 +61,10 @@ function What({ next, detail }: { next: NextRelease } & Pick<AppPage, "detail">)
   );
 }
 
-function released({ detail }: AppPage, { environment, total }: NextRelease, address: string | undefined): React.ReactNode {
+function released(page: AppPage, { environment, total }: NextRelease, address: string | undefined): React.ReactNode {
   const now = total ? `${plural(total, "change")} ${total === 1 ? "is" : "are"} now in use there.` : "The newest version of each part is now in use there.";
-  const next = lastOf(detail).name === environment ? "People use it from now on." : `Test it, then promote it to ${detail.application.environments[1]!.name}.`;
+  const { detail } = page;
+  const next = lastOf(detail).name === environment ? "People use it from now on." : `Test it, then ${asksToPromote(page, detail.application.environments[1]!.name) ? "ask to promote" : "promote"} it to ${detail.application.environments[1]!.name}.`;
   return (
     <>
       {now} {next}
@@ -72,11 +73,13 @@ function released({ detail }: AppPage, { environment, total }: NextRelease, addr
   );
 }
 
+/** The number it got, which is another than expected when somebody released meanwhile. */
+const madeBy = (job: Job, next: NextRelease) => (job.answer?.body as Release | undefined)?.number ?? next.number;
+
 function resultOf(job: Job, page: AppPage, next: NextRelease, address: string | undefined): JobResult {
   const { environment } = next;
   if (job.status === "done") {
-    const made = job.answer?.body as Release | undefined;
-    return { title: `Release ${made?.number ?? next.number} runs in ${environment}`, text: released(page, next, address) };
+    return { title: `Release ${madeBy(job, next)} runs in ${environment}`, text: released(page, next, address) };
   }
   const refusal = refusalIn(job);
   const runs = next.since ? `${environment} still runs release ${next.since}.` : "";
@@ -89,7 +92,7 @@ function Next({ page, job, next, onForce, onAgain, onClose }: { page: AppPage; j
   const { application } = page.detail;
   const after = application.environments[1];
   const close = <Button type="button" variant="outline" onClick={onClose}>Close</Button>;
-  if (job.status === "done") return <>{after && <Button type="button" onClick={() => page.ask({ is: "promote", from: next.environment })}>Promote to {after.name}…</Button>}{close}</>;
+  if (job.status === "done") return <>{after && <Button type="button" onClick={() => page.ask({ is: "promote", from: next.environment, release: madeBy(job, next) })}>{asksToPromote(page, after.name) ? "Ask to promote" : "Promote"} to {after.name}…</Button>}{close}</>;
   const refused = siteRefusal(refusalIn(job));
   if (refused) {
     const site = refused.sites[0]?.split("/")[0];

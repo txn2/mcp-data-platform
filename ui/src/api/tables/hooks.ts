@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth";
 import { applyCsrfHeader } from "@/api/csrf";
+import { withSession } from "@/lib/desktopApp";
 import type {
   TableConnectionList,
   TableRegistration,
@@ -54,7 +55,7 @@ async function tableError(res: Response): Promise<TableApiError> {
 // tableFetch talks to the table routes, which live beside the resources and
 // portal APIs rather than under either, so the path is absolute.
 export async function tableFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: tableHeaders(init), credentials: "include" });
+  const res = await withSession(() => fetch(path, { ...init, headers: tableHeaders(init), credentials: "include" }));
   if (!res.ok) {
     throw await tableError(res);
   }

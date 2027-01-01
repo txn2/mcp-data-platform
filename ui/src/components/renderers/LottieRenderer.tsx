@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import lottie, { type AnimationItem } from "lottie-web/build/player/lottie_light";
 import { DownloadLink, ViewerFrame, ViewerSays } from "@/components/ui/viewer";
 import { PlayBar } from "@/components/ui/viewer-play";
+import { withSession } from "@/lib/desktopApp";
 import { mistakeIn } from "./mistake";
 import { parseAnimation, readDotLottie, type Animation } from "./lottieSource";
 
@@ -21,7 +22,7 @@ interface Props {
 async function loadAnimation(content: string | undefined, contentUrl: string | undefined): Promise<Animation> {
   if (content !== undefined) return parseAnimation(content);
   if (!contentUrl) throw new Error("there is nothing to play");
-  const res = await fetch(contentUrl, { credentials: "same-origin" });
+  const res = await withSession(() => fetch(contentUrl, { credentials: "same-origin" }));
   if (!res.ok) throw new Error(`the file could not be read (${res.status})`);
   return readDotLottie(new Uint8Array(await res.arrayBuffer()));
 }

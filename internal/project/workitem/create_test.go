@@ -1,7 +1,11 @@
 package workitem
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -9,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectevent"
 )
 
 // batching is a mocked service whose new pages are kp_1, kp_2, ...
@@ -135,4 +140,40 @@ func TestATeamIsJudgedOncePerPerson(t *testing.T) {
 		require.Error(t, s.canHold(ctx, r, "prj_1", "eve@example.com"))
 	}
 	assert.Equal(t, map[[2]string]bool{{"prj_1", "sam@example.com"}: true, {"prj_1", "eve@example.com"}: false}, r.team)
+}
+
+// TestWorkIsNotAssignedUntold (#3756): who is assigned is told in the transaction
+// of the change, last in it. When they cannot be told, nothing is changed.
+func TestWorkIsNotAssignedUntold(t *testing.T) {
+	s, mock := batching(t, summary("prj_1", "Acme website", project.RoleMember))
+	w, err := s.Writing(ctx, dana)
+	require.NoError(t, err)
+	broken := errors.New("the queue cannot be written")
+	mine := []ItemInput{{Project: "prj_1", Title: "A", Assignee: dana.Email}}
+
+	var seen []projectevent.Event
+	s.Assigned = func(_ context.Context, by string, people []string) (Told, error) {
+		assert.Equal(t, dana.Email, by)
+		assert.Equal(t, []string{dana.Email}, people)
+		return func(_ context.Context, _ *sql.Tx, events []projectevent.Event) error { seen = events; return broken }, nil
+	}
+	mock.ExpectQuery(qEpics).WillReturnRows(epicRows(ongoingEpic))
+	mock.ExpectBegin()
+	lockedEpic(mock, ongoingEpic.id, "ato_epic_active")
+	mock.ExpectQuery(qNext).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(7))
+	for _, statement := range []string{"INSERT INTO portal_knowledge_pages", "INSERT INTO portal_knowledge_page_versions", "INSERT INTO project_work", "INSERT INTO item_attribute_groups", qValue, qEvent} {
+		mock.ExpectExec(statement).WillReturnResult(ok())
+	}
+	mock.ExpectRollback()
+	require.ErrorIs(t, w.CreateItems(ctx, mine)[0].Err, broken)
+	assert.True(t, slices.ContainsFunc(seen, func(e projectevent.Event) bool { return e.Action == projectevent.WorkAssigned && e.To == dana.Email }))
+
+	// What cannot be prepared begins no change.
+	s.Assigned = func(context.Context, string, []string) (Told, error) { return nil, broken }
+	require.ErrorIs(t, w.CreateItems(ctx, mine)[0].Err, broken)
+
+	// Work for nobody asks nothing of it.
+	written(mock, 8, "kp_3")
+	require.NoError(t, w.CreateItems(ctx, []ItemInput{{Project: "prj_1", Title: "B"}})[0].Err)
+	require.NoError(t, mock.ExpectationsWereMet())
 }

@@ -17,9 +17,12 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/homelayout"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/livewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelimitwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/tablewire"
 	"github.com/txn2/mcp-data-platform/internal/listviews"
+	"github.com/txn2/mcp-data-platform/internal/live"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyassigned"
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptbgdraft"
 
 	"github.com/txn2/mcp-data-platform/internal/httpserver/apiknowledgewire"
@@ -36,6 +39,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/attachhttp"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/automationwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/changesethttp"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/desktopwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/discussionwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/embedwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/feedbackwire"
@@ -53,6 +57,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/personashare"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/promptwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/resourcelevel"
@@ -111,6 +116,13 @@ type portalParts struct {
 	// holders is given each kind of request that can be taken or handed over
 	// (#3710), nil without a database.
 	holders *holder.Service
+	// desk is the desktop app's side (#3720).
+	desk *desktopwire.Desktop
+	// live tells open pages what changed (#3601), nil without a database.
+	live *live.Hub
+	// assigned tells people of work that is assigned to them (#3756), nil without
+	// a database.
+	assigned *notifyassigned.Teller
 	// uiAvailable reports whether this binary carries a frontend build, so the
 	// portal application is actually served at /portal/. Passed in rather than
 	// read here for the same reason mountPortalUI takes it: it is a property of
@@ -237,7 +249,10 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		Directory: p.UserStore(), Audit: p.Audit().Logger(), HasDatabase: p.DB() != nil,
 		Undo: feedbackapi.Undo{Steps: steps, DB: p.DB()},
 	})
-	built.discussions.Portal(&deps, p, reach, p.Config().FileScan) // files, reactions and following (#3595, #3596)
+	built.discussions.Portal(&deps, p, discussionwire.Shared{ // files, reactions and following (#3595, #3596), and topics (#3597)
+		Reach: reach, Steps: steps, People: projectpagewire.Directory(p), Scanner: p.Config().FileScan,
+		Search: p.KnowledgeRouter(), PortalBase: p.Config().Portal.PublicBaseURL,
+	})
 	general := notifywire.WirePortalNotifications(&deps, p, notify, mentionhttp.Audience(p.DB()), reach)
 	collectionsweepwire.Wire(p, reach, deps.ShareStore) // items owners cannot open, swept (#2752)
 
@@ -287,7 +302,7 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		Wrap: wrap, AdminWrap: adminAuthIfEnabled(p), IsAdmin: isAdmin, Author: adminEmail,
 		WritesKnowledge: func(roles []string) bool { return knowledge.CanWriteKnowledge(&portal.User{Roles: roles}) },
 		Portal:          func(roles []string) persona.PortalAccess { return knowledge.Portal(&portal.User{Roles: roles}) },
-		Steps:           steps,
+		Steps:           steps, Assigned: built.assigned,
 	})
 	// The operation browser a caller reads before composing a gateway call
 	// (#1478), and the pages of operations, which can send one (#3425).
@@ -302,9 +317,11 @@ func mountPortalAPI(mux *http.ServeMux, p *platform.Platform, built portalParts)
 		SignedIn: portal.RequirePortalAuth(portalAuth), Gate: gate.Require, Who: portalEmail,
 		Record: adminchange.Trail{Audit: p.Audit().Logger()}.Undone(portalPerson(deps.PersonaResolver)),
 	})
-	homelayout.Mount(mux, p.DB(), wrap, portalEmail)                                          // how a person arranged Home (#3650)
-	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                           // a person's own views of the lists (#3584)
-	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{ // #2337
+	built.desk.MountDevices(mux, wrap, adminAuthIfEnabled(p), adminEmail)                                                                  // a person's computers with the desktop app (#3720)
+	livewire.Mount(mux, p, built.live, livewire.Deps{Wrap: wrap, Notify: notify, Reach: reach, Device: p.BrowserSessionAuth().DeviceName}) // live updates and desktop alerts (#3601, #3752)
+	homelayout.Mount(mux, p.DB(), wrap, portalEmail)                                                                                       // how a person arranged Home (#3650)
+	listviews.Mount(mux, p.DB(), wrap, portalEmail)                                                                                        // a person's own views of the lists (#3584)
+	changesethttp.Mount(mux, wrap, changesethttp.KnowledgeHandler(p), changesethttp.Audience{                                              // #2337
 		Shown: knowledgewire.ShownChanges(&deps, p), Resolver: deps.PersonaResolver, IsAdmin: isAdmin,
 	})
 	insightpageshttp.Mount(mux, p, adminAuthIfEnabled(p)) // #3042

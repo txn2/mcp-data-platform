@@ -4,7 +4,8 @@ import type { Navigate } from "../words";
 /** What is open over the page of an application. */
 export type Ask =
   | { is: "release" | "edit" | "rename" | "project" | "delete" | "prepare" | "add-environment" }
-  | { is: "promote"; from: string }
+  /** `release` is the one that is meant: an approval of another one is left alone. */
+  | { is: "promote"; from: string; release?: number }
   | { is: "rollback"; environment: string; to?: number }
   | { is: "export"; release: number }
   | { is: "settings" | "remove-environment" | "own-tables" | "sign-in" | "no-sign-in" | "people" | "endpoints" | "automations"; environment: string };
@@ -32,6 +33,13 @@ export function migrationsAt({ detail, admin }: Pick<AppPage, "detail" | "admin"
 }
 
 export const firstOf = ({ application }: ApplicationDetail) => application.environments[0]!;
+/** Who may release into an environment and roll it back: administrators, and the owner in the first of two or more (#3753). */
+export const mayMove = ({ detail, admin, mayEdit }: Pick<AppPage, "detail" | "admin" | "mayEdit">, environment: string) =>
+  admin || (mayEdit && detail.application.environments.length > 1 && firstOf(detail).name === environment);
+/** The owner asks for the environment after the first, and an administrator decides. */
+export const asksToPromote = ({ detail, admin, mayEdit }: Pick<AppPage, "detail" | "admin" | "mayEdit">, to: string) => mayEdit && !admin && detail.application.environments[1]?.name === to;
+/** The owner adds a first environment to an application that has only the one people use. */
+export const mayAddEnvironment = ({ detail, admin, mayEdit }: Pick<AppPage, "detail" | "admin" | "mayEdit">) => admin || (mayEdit && detail.application.environments.length === 1);
 /** What a release would put into use, without the sites. */
 export const waitingOf = ({ pending, schema }: ApplicationDetail) => (pending?.length ?? 0) + (schema?.pending?.length ?? 0);
 export const neverReleased = ({ application }: ApplicationDetail) => application.environments.every((e) => e.release === 0);

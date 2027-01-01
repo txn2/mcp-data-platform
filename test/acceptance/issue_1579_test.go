@@ -3,9 +3,10 @@
 package acceptance
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -82,7 +83,18 @@ const scriptSearch1579 = `def main():
 
 // unique1579 names one run of this file so a re-run collides with nothing the
 // last one left.
-func unique1579() string { return fmt.Sprintf("%d", time.Now().UnixNano()%1_000_000_000) }
+func unique1579() string {
+	for {
+		last := last1579.Load()
+		if now := max(time.Now().UnixNano(), last+1); last1579.CompareAndSwap(last, now) {
+			return strconv.FormatInt(now%1_000_000_000, 10)
+		}
+	}
+}
+
+// last1579 is what unique1579 gave last. A clock that moves in microseconds
+// gives two calls in a row the same time.
+var last1579 atomic.Int64
 
 // createScript1579 saves a script owned and authored by the calling person.
 // Both people in these tests pass the SAME name, which is the premise.

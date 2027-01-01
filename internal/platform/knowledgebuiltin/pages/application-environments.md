@@ -243,6 +243,14 @@ pins), the migrations it recorded, applied to the target's schema, and the
 coupled site parts calling the target. What never moves: rows and variables.
 Prod keeps its schema's rows and its own variables; dev keeps its own.
 
+The application's owner, who is not an administrator, releases into the first
+environment and rolls it back. Their `promote` out of it files a request
+(purpose `application_release`) that only an administrator decides, whatever
+`who_may_release` says, and goes ahead when it is sent again after the approval.
+An approval is for one release into one environment and is used once. Every other
+move and rule is an administrator's (mcp:knowledge_page:platform-applications,
+section 7).
+
 One move of an application runs at a time: while a release, promotion,
 rollback or `manage_schema apply` of it runs, another is refused at once and
 changes nothing. Call it again when the first has finished.

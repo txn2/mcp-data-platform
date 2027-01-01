@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { desktopApp, withSession } from "@/lib/desktopApp";
 import { forgetDrafts } from "@/lib/forgetDrafts";
 import { buildLoginURL } from "@/lib/loginUrl";
 import type { PortalAccess } from "@/lib/portalAccess";
@@ -187,11 +188,15 @@ function problemOf(status: number): SessionProblem {
   return status >= 500 ? "failed" : "";
 }
 
+const withKey = (key: string): RequestInit => ({ headers: { "X-API-Key": key } });
+const WITH_COOKIE: RequestInit = { credentials: "include" };
+
 /** Asks /me who the caller is with one credential. */
 async function askMe(init: RequestInit): Promise<Answer> {
   let res: Response;
   try {
-    res = await fetch(ME, init);
+    // A new cookie does nothing for a key that was refused.
+    res = init === WITH_COOKIE ? await withSession(() => fetch(ME, init)) : await fetch(ME, init);
   } catch {
     return { is: "out", problem: "down" };
   }
@@ -203,9 +208,6 @@ async function askMe(init: RequestInit): Promise<Answer> {
     return { is: "out", problem: "failed" };
   }
 }
-
-const withKey = (key: string): RequestInit => ({ headers: { "X-API-Key": key } });
-const WITH_COOKIE: RequestInit = { credentials: "include" };
 
 const SIGNED_OUT = {
   user: null,
@@ -332,6 +334,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   loginOIDC: () => {
+    // The app signs in through the person's own browser (#3720).
+    const app = desktopApp();
+    if (app) {
+      app.signIn();
+      return;
+    }
     // Carry the current in-app location through the OIDC round-trip so an
     // unauthenticated user who opened a deep link lands back on it after login
     // instead of the default page. When the SPA renders the login form at a

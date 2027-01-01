@@ -248,6 +248,27 @@ describe("a work item", () => {
     expect(await screen.findByText("Choose locations")).toBeInTheDocument();
   });
 
+  it("changes its start and its due date in one request, which is one line of its history", async () => {
+    const sent = serveProjects();
+    showProjects(ITEM);
+    const was = findItem("prj_web", "WEB-23")!.history.length;
+    const patched = () => changes(sent).filter((c) => c.startsWith("PATCH "));
+    await press(/^Change (the )?(start and )?due date/);
+    fireEvent.change(await screen.findByLabelText("Start date"), { target: { value: "2027-03-20" } });
+    fireEvent.change(screen.getByLabelText("Due date"), { target: { value: "2027-03-12" } });
+    await act("Save");
+    expect(await screen.findByText(/The start date is after the due date/)).toBeInTheDocument();
+    expect(patched()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2027-03-02" } });
+    await act("Save");
+    await waitFor(() => expect(findItem("prj_web", "WEB-23")).toMatchObject({ start: "2027-03-02", due: "2027-03-12" }));
+    expect(patched()).toHaveLength(1);
+    const { history } = findItem("prj_web", "WEB-23")!;
+    expect(history).toHaveLength(was + 1);
+    expect(history[history.length - 1]).toMatchObject({ action: "work_dates", to: "2027-03-02/2027-03-12" });
+  });
+
   it("says that an address names nothing", async () => {
     serveProjects();
     showProjects(`${WORK}/WEB-999`);

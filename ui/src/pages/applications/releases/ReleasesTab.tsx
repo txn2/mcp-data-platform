@@ -7,7 +7,7 @@ import { Loading, NotLoaded, Note } from "@/components/ui/say";
 import { useListAddress } from "@/lib/useListAddress";
 import { plural } from "@/lib/values";
 import { ChangeList, nextLines } from "../moves/Changes";
-import type { AppPage } from "../page/asks";
+import { mayMove, type AppPage } from "../page/asks";
 import { namedAutomations, pageOf, sentence } from "../words";
 import { ReleaseRow } from "./ReleaseRow";
 
@@ -36,7 +36,8 @@ function Blocking({ detail, id, go }: AppPage) {
 }
 
 /** How much would go out, and who can send it. */
-function Waiting({ next, page: { id, admin, go } }: { next: NextRelease; page: AppPage }) {
+function Waiting({ next, page }: { next: NextRelease; page: AppPage }) {
+  const { id, go } = page;
   const { since, total, number, environment } = next;
   if (total === 0 && since) return <p className="text-muted-foreground">Nothing has changed since release {since}.</p>;
   if (total === 0) return <p className="text-muted-foreground">Add parts to the application, then release them together. <Button type="button" variant="link" size="text" onClick={() => go(pageOf(id, "parts"))}>Open Parts</Button></p>;
@@ -44,7 +45,7 @@ function Waiting({ next, page: { id, admin, go } }: { next: NextRelease; page: A
     <>
       <p>
         {since ? `${plural(total, "change")} since release ${since}. ` : `The first release will contain ${plural(total, "item")}. `}
-        {admin ? `Release ${number} goes to ${environment}.` : "An administrator can make the release."}
+        {mayMove(page, environment) ? `Release ${number} goes to ${environment}.` : "An administrator can make the release."}
       </p>
       <ChangeList label="Changes in the next release" lines={nextLines(next)} />
     </>

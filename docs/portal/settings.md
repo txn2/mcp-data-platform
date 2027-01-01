@@ -14,7 +14,7 @@ back to what it was.
 **Emails** decides what is also sent to you by email (#2906): everything you
 are told stays in your Inbox for 90 days by default, whatever you choose here.
 Each kind is sent **Immediately**, **Daily summary** or as **No email**. Shares,
-Mentions, Feedback, Budgets and goals, Approvals and Messages are about you and your work;
+Mentions, Assigned to you, Feedback, Budgets and goals, Approvals and Messages are about you and your work;
 Automations, Connections and Verification are about what you look after;
 Alerts, Knowledge review and Channels reach you only if an administrator chose
 you. **All notifications** sets every kind, and **Undo** takes that back. **Account**
@@ -23,8 +23,21 @@ not make reaches you. Until you choose, every kind is sent at once. A portal
 with no mail server says that it cannot send email yet. See
 [User notification preferences](../server/notifications.md#user-notification-preferences).
 
+**Desktop alerts** decides what Plexara Desktop alerts you to while it is open
+(#3752), once for all of your computers: which kinds, the hours of every day it stays
+quiet, and whether an alert shows the message or only who wrote. Quiet hours stay in
+the time zone you set them in, which the page names, and what comes meanwhile is in
+your Inbox. **Send a test** alerts each computer that has the app open and names them.
+See [Desktop alerts](../server/notifications.md#desktop-alerts).
+
 **Email addresses** lists the addresses you can sign in with, and which of
 them your emails go to. An administrator adds or removes one.
+
+**Desktop app** lists the computers on which you are signed in to Plexara
+Desktop, with the last time each was used (#3720). **Remove** signs one out, for
+example a computer that you lost. A link opens the page to set up the app
+on another one. The part is there when your organization uses the app. See
+[Desktop App](../server/desktop-app.md).
 
 ## Profile
 

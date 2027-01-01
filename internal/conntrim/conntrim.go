@@ -17,7 +17,7 @@ import (
 // it, and a URL with one fails the save as unparseable without saying why.
 //
 // A secret is never trimmed (credential, password, oauth_client_secret,
-// jwt_client_secret, session_login_secret, path_secret): a credential may in
+// jwt_client_secret, session_login_secret, aws_secret_access_key, path_secret): a credential may in
 // principle begin or end with a space, and changing one silently is worse
 // than refusing it. Neither is a body or header value sent as written
 // (session_login_body, static_headers), nor a PEM block.
@@ -26,6 +26,7 @@ var trimmedKeys = []string{
 	"session_login_url", "session_logout_url",
 	connoauth.ConfigKeyClientID, "jwt_issuer", "jwt_subject", "jwt_audience", "jwt_key_id",
 	"catalog_id", "api_key_header", "api_key_param",
+	"aws_region", "aws_service", "aws_access_key_id",
 	connoauth.ConfigKeyScope, "call_timeout", "connect_timeout", "jwt_token_lifetime", "oauth_token_lifetime",
 }
 

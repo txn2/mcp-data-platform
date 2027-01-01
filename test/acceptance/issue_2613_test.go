@@ -105,7 +105,7 @@ func TestIssue2613_APersonIsOfferedTheirOwnSites(t *testing.T) {
 	app := "acc2613-own-" + stamp
 	app2527(t, owner, app)
 	// A site environment calls the application environment of its name
-	// (#2709); environments are an administrator's.
+	// (#2709); an administrator adds this one.
 	connectAs(t, keyAdmin2604).application(map[string]any{"command": "add_environment", "application": app, "environment": "dev"})
 
 	found := candidates2613(t, owner, app, "acc2613-")

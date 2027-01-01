@@ -59,6 +59,7 @@ func (c Config) upstream() upstreamauth.Config {
 		SignedJWT:           c.SignedJWT,
 		Google:              c.Google,
 		HMAC:                c.HMAC,
+		AWS:                 c.AWS,
 		Session:             c.Session,
 		ConnectTimeout:      c.ConnectTimeout,
 		CallTimeout:         c.CallTimeout,
@@ -110,6 +111,7 @@ func configFromUpstream(up upstreamauth.Config) Config {
 		SignedJWT:           up.SignedJWT,
 		Google:              up.Google,
 		HMAC:                up.HMAC,
+		AWS:                 up.AWS,
 		Session:             up.Session,
 		ConnectTimeout:      up.ConnectTimeout,
 		CallTimeout:         up.CallTimeout,
@@ -141,15 +143,12 @@ func readLimit(limit int64) int64 {
 	return upstreamauth.ReadLimit(limit)
 }
 
-// readBody reads at most maxBytes of an upstream response, reporting
-// whether it was cut short.
+// readBody reads at most maxBytes of a response, and says whether it was cut.
 func readBody(r io.Reader, maxBytes int64) (body []byte, truncated bool, err error) {
 	return upstreamauth.ReadBody(upstreamErrPrefix, r, maxBytes)
 }
 
-// reserveBodyBudget reserves the worst-case buffer for one response
-// against the shared in-flight budget, returning the amount to release
-// and whether the reservation was granted.
+// reserveBodyBudget reserves what reading one response may take (membudget.Budget.Reserve).
 func reserveBodyBudget(b *membudget.Budget, contentLength, readCap int64) (reserved int64, ok bool) {
-	return upstreamauth.ReserveBodyBudget(b, contentLength, readCap)
+	return b.Reserve(contentLength, readCap)
 }

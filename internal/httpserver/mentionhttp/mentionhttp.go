@@ -199,10 +199,10 @@ type mentionCandidatesResponse struct {
 // listMentionCandidates handles GET /api/v1/portal/mention-candidates.
 //
 // @Summary      List who can be @-mentioned on a thread target
-// @Description  Returns the people who can open the given asset, collection, prompt, or knowledge page, so the comment composer only offers teammates a mention would actually reach. The caller must be able to open the target themselves.
+// @Description  Returns the people who can open the given asset, collection, prompt, knowledge page, or project, so the comment composer only offers teammates a mention would actually reach. The caller must be able to open the target themselves.
 // @Tags         Feedback
 // @Produce      json
-// @Param        target_type  query  string   true   "asset, collection, prompt, knowledge_page, or standalone"
+// @Param        target_type  query  string   true   "asset, collection, prompt, knowledge_page, project (for a topic of its Discussions), or standalone"
 // @Param        target_id    query  string   false  "Target id (omitted for standalone)"
 // @Param        q            query  string   false  "Case-insensitive match on email or name"
 // @Param        limit        query  integer  false  "Results per page (default: 20, max: 100)"
@@ -245,11 +245,17 @@ func (h *Handler) listMentionCandidates(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, mentionCandidatesResponse{Candidates: h.withReached(r.Context(), target, opts, people)})
 }
 
-// audience is the people a target's picker offers. A knowledge page's audience
-// is the directory's people who can open that page, so the directory's matches
-// are judged a page at a time until the picker is full.
+// judged reports whether a target's audience is the directory's people who can
+// open it, one by one, and not what the audience SQL lists.
+func judged(t mention.Target) bool {
+	return t.Type == mention.TargetKnowledgePage || t.Type == mention.TargetProject
+}
+
+// audience is the people a target's picker offers. A knowledge page's audience,
+// and that of a project's topics, is the directory's people who can open it, so
+// the directory's matches are judged a page at a time until the picker is full.
 func (h *Handler) audience(ctx context.Context, t mention.Target, opts mention.ListOptions) ([]mention.Person, error) {
-	if t.Type != mention.TargetKnowledgePage || h.deps.Reach == nil {
+	if !judged(t) || h.deps.Reach == nil {
 		people, err := h.deps.Audience.List(ctx, t, opts)
 		if err != nil {
 			return nil, fmt.Errorf("listing the audience: %w", err)
@@ -358,7 +364,8 @@ func writeAudienceError(w http.ResponseWriter, err error, detail string) {
 // callerMaySeeAudience reports whether the caller may read a target's audience.
 // Listing who can see an item is as sensitive as its share list, so for an
 // owned item the caller must belong to the audience themselves; an administrator
-// always may. A knowledge page's audience is for whoever can open the page. The
+// always may. A knowledge page's audience, and that of a project's topics, is
+// for whoever can open it. The
 // standalone channel is open to any authenticated user, so its audience -- the
 // known-users directory, already readable at /api/v1/portal/users -- needs no
 // membership test. Neither refuses a caller whose own directory row has not
@@ -370,8 +377,8 @@ func (h *Handler) callerMaySeeAudience(r *http.Request, caller *Identity, target
 	if caller.IsAdmin || target.Type == mention.TargetStandalone {
 		return true, nil
 	}
-	if target.Type == mention.TargetKnowledgePage {
-		return h.callerOpensPage(r.Context(), target)
+	if judged(target) {
+		return h.callerOpens(r.Context(), target)
 	}
 	member, err := h.deps.Audience.Eligible(r.Context(), target, []string{caller.Email})
 	if err != nil {
@@ -385,14 +392,15 @@ func (h *Handler) callerMaySeeAudience(r *http.Request, caller *Identity, target
 	return h.deps.Reach != nil && len(h.deps.Reach.Filter(r.Context(), target.Type, target.ID, []string{caller.Email})) == 1, nil
 }
 
-// callerOpensPage reports whether the caller can open a knowledge page.
-func (h *Handler) callerOpensPage(ctx context.Context, target mention.Target) (bool, error) {
+// callerOpens reports whether the caller can open a knowledge page or a project.
+// Without the rule to ask, every page is open and no project is.
+func (h *Handler) callerOpens(ctx context.Context, target mention.Target) (bool, error) {
 	if h.deps.Reach == nil {
-		return true, nil
+		return target.Type != mention.TargetProject, nil
 	}
 	opens, err := h.deps.Reach.CallerOpens(ctx, target.Type, target.ID)
 	if err != nil {
-		return false, fmt.Errorf("checking the page: %w", err)
+		return false, fmt.Errorf("checking who opens it: %w", err)
 	}
 	return opens, nil
 }

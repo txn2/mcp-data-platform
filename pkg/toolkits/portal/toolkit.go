@@ -150,6 +150,8 @@ const (
 	// fbActionEdit and fbActionDelete change one message (#2514).
 	fbActionEdit   = "edit"
 	fbActionDelete = "delete"
+	// fbActionUpdate changes a topic of a project (#3597).
+	fbActionUpdate = "update"
 	// fbActionReport files a report to the platform's operator (#2891).
 	fbActionReport = "report"
 
@@ -320,12 +322,24 @@ type manageFeedbackInput struct {
 	// create (#2371): the knowledge page a thread may hang off, and the
 	// thread's own fields as POST /api/v1/portal/threads takes them. Anchor
 	// is a JSON object or a string holding one. A thread takes no title
-	// (#2513): it is its messages, and is listed by its first one.
+	// (#2513), but for a topic of a project: it is its messages, and is listed by
+	// its first one.
 	KnowledgePageID string `json:"knowledge_page_id,omitempty"`
-	Kind            string `json:"kind,omitempty"`
-	Visibility      string `json:"visibility,omitempty"`
-	Anchor          any    `json:"anchor,omitempty"`
-	TargetVersion   int    `json:"target_version,omitempty"`
+	// The topics of a project (#3597).
+	ProjectID     string    `json:"project_id,omitempty"`
+	Title         *string   `json:"title,omitempty"`
+	Tags          *[]string `json:"tags,omitempty"`
+	Query         string    `json:"query,omitempty"`
+	Show          string    `json:"show,omitempty"`
+	Pinned        *bool     `json:"pinned,omitempty"`
+	Closed        *bool     `json:"closed,omitempty"`
+	AnswerEventID *string   `json:"answer_event_id,omitempty"`
+	WorkRef       string    `json:"work_ref,omitempty"`
+	News          string    `json:"news,omitempty"`
+	Kind          string    `json:"kind,omitempty"`
+	Visibility    string    `json:"visibility,omitempty"`
+	Anchor        any       `json:"anchor,omitempty"`
+	TargetVersion int       `json:"target_version,omitempty"`
 
 	// Filters for a targeted list.
 	Status             string `json:"status,omitempty"`
@@ -847,7 +861,10 @@ func (t *Toolkit) RegisterTools(s *mcp.Server) {
 			"request_validation (ask the thread's author to confirm it was resolved correctly), respond_validation " +
 			"(the thread author records validated/disputed via validation_result), " +
 			"edit (replace the text of a message you wrote: thread_id, event_id, body) and delete (remove a message: yours, or " +
-			"any on a target you own; thread_id, event_id). Only comments and replies can be edited or deleted, never an " +
+			"any on a target you own; thread_id, event_id). " +
+			"The Discussions of a project are its topics, each a thread with a title: with project_id, list finds them, create starts " +
+			"one (title, body, tags), and update changes one (title, tags, closed, answer_event_id, pinned) or links a work item " +
+			"to it; get and reply take its thread_id. Everyone who can open the project reads and writes them. Only comments and replies can be edited or deleted, never an " +
 			"approval, rejection, rating, status change or validation result. " +
 			"memory_capture thread_ids=[...] folds a thread into the knowledge loop and resolves it.",
 		InputSchema: toolschema.ManageFeedback,
@@ -1108,7 +1125,7 @@ func (t *Toolkit) handleManageFeedback(ctx context.Context, _ *mcp.CallToolReque
 	handler, ok := t.feedbackActions[input.Action]
 	if !ok {
 		return toolkit.ErrorResult(fmt.Sprintf(
-			"invalid action %q: must be one of: list, create, get, reply, resolve, request_validation, respond_validation, edit, delete, report",
+			"invalid action %q: must be one of: list, create, get, reply, resolve, request_validation, respond_validation, edit, delete, update, report",
 			input.Action)), nil, nil
 	}
 	return handler(ctx, input)
@@ -1161,6 +1178,7 @@ func (t *Toolkit) buildFeedbackActions() map[string]feedbackActionHandler {
 		fbActionRespondValidation: t.handleRespondValidation,
 		fbActionEdit:              t.handleEditMessage,
 		fbActionDelete:            t.handleDeleteMessage,
+		fbActionUpdate:            t.handleUpdateTopic,
 		fbActionReport:            t.handleReport,
 	}
 }

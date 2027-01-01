@@ -37,6 +37,20 @@ type Response struct {
 	// the portal copies and shows references with it, and reads both it and
 	// mcp:.
 	ReferenceScheme string `json:"reference_scheme" example:"mcp"`
+	// Desktop is what the desktop app reads before it adds this deployment.
+	Desktop Desktop `json:"desktop"`
+}
+
+// Desktop is what the platform says about the desktop app (#3720).
+type Desktop struct {
+	// Version is the version of what the app and the platform agree on.
+	Version int  `json:"version" example:"1"`
+	Enabled bool `json:"enabled" example:"true"`
+	// Name is the name of the deployment's tab in the app.
+	Name string `json:"name" example:"ACME"`
+	// URL is the address the app is set up with, portal.public_base_url: a
+	// sign-in comes back there, whatever address the setup page was opened at.
+	URL string `json:"url,omitempty" example:"https://data.example.com"`
 }
 
 // Handler answers GET /api/v1/admin/public/branding.
@@ -50,6 +64,7 @@ func write(w http.ResponseWriter, cfg *platform.Config) {
 		Version:          buildinfo.Version,
 		AllowAPIKeyLogin: true,
 		ReferenceScheme:  refscheme.Scheme(),
+		Desktop:          Desktop{Version: portalcfg.DesktopVersion},
 	}
 	if cfg != nil {
 		resp.Name = cfg.Server.Name
@@ -65,6 +80,9 @@ func write(w http.ResponseWriter, cfg *platform.Config) {
 		resp.OIDCEnabled = cfg.Auth.BrowserSession.Enabled && cfg.Auth.OIDC.Enabled
 		resp.LoginRedirect, _ = portalcfg.LoginRedirect(cfg.Portal.LoginRedirect, resp.OIDCEnabled)
 		resp.AllowAPIKeyLogin = portalcfg.APIKeyLoginAllowed(cfg.Portal.AllowAPIKeyLogin)
+		resp.Desktop.Enabled = cfg.Portal.Desktop.Enabled && resp.OIDCEnabled
+		resp.Desktop.URL = cfg.Portal.PublicBaseURL
+		resp.Desktop.Name = portalcfg.DesktopName(cfg.Portal.Desktop.Name, cfg.Portal.BrandName, cfg.Portal.Title)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = wirejson.Encode(w, resp)

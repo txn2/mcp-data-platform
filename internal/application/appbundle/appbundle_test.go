@@ -316,6 +316,8 @@ func (schema) RollbackIn(context.Context, appschema.Target, string, appschema.Ba
 	return &appschema.Reverted{}, nil
 }
 
+func (schema) Digest(context.Context, appschema.Target, int) (string, error) { return "", nil }
+
 func (schema) Baseline(context.Context, appschema.Target, string, int) error { return nil }
 
 type lander struct{ w *world }

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, BookOpen, ChevronDown, ClipboardList, Copy, ExternalLink, FolderPlus, Layers, Link, LogOut, Plus, SquareCheck, Upload, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, CalendarDays, ChevronDown, ClipboardList, Copy, ExternalLink, FolderPlus, Layers, Link, LogOut, MessagesSquare, Plus, SquareCheck, Upload, UserPlus } from "lucide-react";
 
 import { PROJECTS, useArchiveProject, useLeaveProject, type ProjectHeader } from "@/api/portal/hooks/projectHeader";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { copyLink, copyText } from "@/lib/copyLink";
 import { inBase } from "@/lib/inApp";
 import { toast } from "@/lib/toast";
@@ -30,6 +31,7 @@ export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** Th
   const [entry, setEntry] = useState(false);
   const { here, on } = useProjectLogs(project);
   const phone = useIsMobile();
+  const { feedback } = usePortalAccess();
   const qc = useQueryClient();
   const go = (part: string, what: string) => () => onNavigate(withNew(toProject(project.id, part), what));
   return (
@@ -42,6 +44,8 @@ export function AddMenu({ project, may, main, onNavigate }: MenuProps & { /** Th
           [
             { id: "item", label: "Work item…", icon: SquareCheck, onSelect: go("/work", "item") },
             { id: "epic", label: "Epic…", icon: Layers, onSelect: go("/work", "epic") },
+            ...actions(feedback && { id: "topic", label: "Topic…", hint: "In Discussions", icon: MessagesSquare, onSelect: go("/discussions", "topic") }),
+            { id: "date", label: "Date…", hint: "A launch, an audit or a holiday", icon: CalendarDays, onSelect: go("/timeline", "date") },
             { id: "page", label: "Knowledge page…", icon: BookOpen, onSelect: go("/knowledge", "page") },
             { id: "files", label: "Files to Resources…", icon: Upload, onSelect: go("/resources", "files") },
             { id: "thing", label: "Existing item…", hint: "A site, asset or table", icon: Link, onSelect: go("", "thing") },

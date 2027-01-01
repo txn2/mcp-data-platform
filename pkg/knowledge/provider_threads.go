@@ -1,8 +1,10 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
@@ -27,6 +29,28 @@ type ThreadSearcher interface {
 // surfacing another user's feedback.
 type ThreadsProvider struct {
 	store ThreadSearcher
+	// topics answers the topics of projects beside them (#3597), nil for none.
+	topics TopicSearch
+}
+
+// TopicSearch answers the topics of the Discussions of every project the caller
+// of q opens (#3597), as hits of SourceFeedback, the best first. It decides who
+// reads them: unlike feedback, a topic is found by everyone who opens its
+// project.
+type TopicSearch func(ctx context.Context, q Query) ([]Hit, error)
+
+// AddTopics has the feedback source answer the topics of projects too. Without
+// that source it does nothing. Not safe for concurrent use with Search; call
+// once at wiring time.
+func (r *Router) AddTopics(topics TopicSearch) {
+	if r == nil {
+		return
+	}
+	for _, p := range r.providers {
+		if t, ok := p.(*ThreadsProvider); ok {
+			t.topics = topics
+		}
+	}
 }
 
 // NewThreadsProvider builds the feedback provider over a thread searcher.
@@ -42,7 +66,8 @@ func (*ThreadsProvider) Name() string { return SourceFeedback }
 // shared scope would leak every user's feedback to every searcher.
 func (*ThreadsProvider) Scope() Scope { return ScopePerUser }
 
-// Search returns the caller's feedback threads relevant to the intent. It fails
+// Search returns the caller's feedback threads relevant to the intent, and the
+// topics of the projects they open, the best of each first. It fails
 // closed on a missing caller email rather than searching across all users, and a
 // query with no intent yields nothing (feedback has no entity-keyed path).
 func (p *ThreadsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
@@ -56,6 +81,18 @@ func (p *ThreadsProvider) Search(ctx context.Context, q Query) ([]Hit, error) {
 	hits := make([]Hit, 0, len(found))
 	for i := range found {
 		hits = append(hits, threadHit(found[i], positionalScore(i, len(found))))
+	}
+	if p.topics == nil {
+		return hits, nil
+	}
+	topics, err := p.topics(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("topic search: %w", err)
+	}
+	hits = append(hits, topics...)
+	slices.SortStableFunc(hits, func(a, b Hit) int { return cmp.Compare(b.Score, a.Score) })
+	if q.Limit > 0 && len(hits) > q.Limit {
+		hits = hits[:q.Limit]
 	}
 	return hits, nil
 }

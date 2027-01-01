@@ -86,6 +86,7 @@ const (
 	AuthModeOAuth2AuthorizationCode = upstreamauth.AuthModeOAuth2AuthorizationCode
 	AuthModeSignedJWT               = upstreamauth.AuthModeSignedJWT
 	AuthModeHMAC                    = upstreamauth.AuthModeHMAC
+	AuthModeAWSSigV4                = upstreamauth.AuthModeAWSSigV4
 	AuthModeMTLS                    = upstreamauth.AuthModeMTLS
 
 	CredentialPlacementHeader = upstreamauth.CredentialPlacementHeader
@@ -155,7 +156,10 @@ type Config struct {
 	Google upstreamauth.GoogleKeyConfig
 	// HMAC carries the signing convention used when AuthMode is
 	// AuthModeHMAC (#1996). Empty otherwise.
-	HMAC    HMACConfig
+	HMAC HMACConfig
+	// AWS carries the access key used when AuthMode is AuthModeAWSSigV4
+	// (#3754). Empty otherwise.
+	AWS     upstreamauth.AWSConfig
 	Session upstreamauth.SessionLoginConfig // the sign-in of an auth_mode=session_login connection (#2015)
 
 	// ConnectTimeout caps the dial step on each call.

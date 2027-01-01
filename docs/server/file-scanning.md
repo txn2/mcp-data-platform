@@ -149,7 +149,8 @@ without its attachment.
 
 ## On a file in a discussion
 
-A file attached to a comment on a project's page, epic or work item is always
+A file attached to a comment on a project's page, epic or work item, or to a
+message of one of its topics, is always
 scanned when a scanner is set, before it is kept: one uploaded for the comment,
 and one copied into the discussion from another library. A file the scanner does
 not find clean, or cannot answer for, is refused (422) with the reason beside

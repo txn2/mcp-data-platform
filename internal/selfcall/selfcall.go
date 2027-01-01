@@ -18,6 +18,7 @@ package selfcall
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -99,6 +100,45 @@ func ForCall(ctx context.Context, req *http.Request) (*http.Request, bool) {
 		return req, false
 	}
 	return req.WithContext(With(req.Context(), caller)), true
+}
+
+// AsCaller makes req act as the caller on a connection that calls as whoever
+// asks: the caller's token is forwarded as the Authorization header, or, on a
+// connection to the platform itself (self), a call with an authenticated caller
+// and no token (a managed script's run) is marked to be served inside this
+// process as that caller. Any other call without a token is refused, in the words
+// of the kind that prefix names.
+func AsCaller(ctx context.Context, req *http.Request, self bool, prefix, connection string) (*http.Request, error) {
+	if self {
+		if marked, ok := ForCall(ctx, req); ok {
+			return marked, nil
+		}
+	}
+	token, err := callerToken(ctx, prefix, connection)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	return req, nil
+}
+
+// callerToken is the token an identity_passthrough connection sends a call
+// with: the caller's inbound bearer token, bridged onto the context by the
+// auth middleware. A call with none is refused, because a passthrough
+// connection must act as someone. A managed script's run is the call that
+// has none -- it presents the roles its owner held at the save, which only
+// this platform can check -- so its refusal says that and names what to use
+// instead (#2086). connection names the connection in that refusal.
+func callerToken(ctx context.Context, prefix, connection string) (string, error) {
+	if token := mcpcontext.GetAuthToken(ctx); token != "" {
+		return token, nil
+	}
+	if mcpcontext.GetSource(ctx) == mcpcontext.SourceScript {
+		return "", fmt.Errorf("%s: connection %q sends each call with the caller's own sign-in token, "+
+			"and a saved script's run has none: it presents its owner's roles, which only this platform can check. "+
+			"Call this upstream through a connection that holds its own credentials", prefix, connection)
+	}
+	return "", errors.New(prefix + ": identity passthrough requires an authenticated caller token, but none was present on the request")
 }
 
 // Transport serves every request through self, the platform's own handler,

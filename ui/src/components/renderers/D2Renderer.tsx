@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { withSession } from "@/lib/desktopApp";
 import { Drawing, useDrawnSize, type DrawingFailure } from "./Drawing";
 import { usePageDark } from "./pageDark";
 import { cleanD2Svg, drawingURL } from "./d2Svg";
@@ -41,7 +42,7 @@ export function D2Renderer({ contentUrl, content, fileName, fit, onDrawn }: Prop
     }
     let cancelled = false;
     setFailure(null);
-    fetch(drawingURL(contentUrl, dark), { credentials: "same-origin" })
+    withSession(() => fetch(drawingURL(contentUrl, dark), { credentials: "same-origin" }))
       .then(async (res) => {
         const text = await res.text();
         if (!res.ok) {

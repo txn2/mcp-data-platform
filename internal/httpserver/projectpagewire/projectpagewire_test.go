@@ -15,6 +15,7 @@ import (
 
 	platformpeople "github.com/txn2/mcp-data-platform/internal/platform/people"
 	"github.com/txn2/mcp-data-platform/internal/project"
+	"github.com/txn2/mcp-data-platform/internal/project/projectlist"
 	"github.com/txn2/mcp-data-platform/internal/project/projectstore"
 	"github.com/txn2/mcp-data-platform/internal/project/roster"
 	"github.com/txn2/mcp-data-platform/internal/project/workitem"
@@ -115,4 +116,28 @@ func TestThePagesAreForThoseSignedIn(t *testing.T) {
 		assert.Equal(t, want, rec.Code, path)
 	}
 	assert.Equal(t, 4, wrapped, "every route is behind the sign-in")
+}
+
+// The topics of a project are counted for whoever reads discussions, and for
+// nobody of an external persona, for whom nothing is asked (#3597).
+func TestTopicsOf(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	assert.Nil(t, topicsOf(db, nil))
+	for name, c := range map[string]struct{ reads, sharedOnly bool }{"no discussions": {}, "external": {true, true}} {
+		_, counted, err := topicsOf(db, func(project.Actor) (reads, sharedOnly bool) { return c.reads, c.sharedOnly })(t.Context(), project.Actor{Email: "dana@example.com"}, "prj_1")
+		require.NoError(t, err)
+		assert.False(t, counted, name)
+	}
+	count := topicsOf(db, func(who project.Actor) (reads, sharedOnly bool) { return who.Email == "Dana@example.com", false })
+	mock.ExpectQuery(`count.*portal_threads`).WillReturnRows(sqlmock.NewRows([]string{"open", "new"}).AddRow(12, 3))
+	got, counted, err := count(t.Context(), project.Actor{Email: "Dana@example.com"}, "prj_1")
+	require.NoError(t, err)
+	assert.True(t, counted)
+	assert.Equal(t, projectlist.Topics{Open: 12, New: 3}, got)
+	mock.ExpectQuery(`count.*portal_threads`).WillReturnError(errors.New("db down"))
+	_, counted, err = count(t.Context(), project.Actor{Email: "Dana@example.com"}, "prj_1")
+	require.ErrorContains(t, err, "db down")
+	assert.False(t, counted)
 }

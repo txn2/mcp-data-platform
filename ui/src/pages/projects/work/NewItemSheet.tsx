@@ -8,7 +8,7 @@ import { DateField } from "@/components/ui/date-field";
 import { PickOneField } from "@/components/ui/picker";
 import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField, TextField } from "@/components/ui/text-field";
-import { afterEpic, QuickDays } from "./DeskSheets";
+import { afterEpic, QuickDays, startAfter } from "./DeskSheets";
 import { epicItem, epicSource } from "./epicSource";
 import { usePeople } from "./usePeople";
 import { isShut, TEXT_MAX, TITLE_MAX } from "./workWords";
@@ -23,11 +23,12 @@ interface Item {
   title: string;
   text: string;
   who: string | null;
+  begin: string;
   due: string;
   epic: string | null;
 }
-const KEYS = ["title", "text", "who", "due", "epic"] as const;
-const toMake = (i: Item) => ({ title: i.title.trim(), text: i.text.trim() || undefined, epic: i.epic ?? undefined, assignee: i.who ?? undefined, due: i.due || undefined });
+const KEYS = ["title", "text", "who", "begin", "due", "epic"] as const;
+const toMake = (i: Item) => ({ title: i.title.trim(), text: i.text.trim() || undefined, epic: i.epic ?? undefined, assignee: i.who ?? undefined, start: i.begin || undefined, due: i.due || undefined });
 
 /** Adds a work item without leaving the page (#3318). */
 export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: {
@@ -38,7 +39,7 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
   onClose: () => void;
   onMade?: (item: WorkItem) => void;
 }) {
-  const [first] = useState<Item>(() => ({ title: "", text: "", who: null, due: "", epic: null, ...start }));
+  const [first] = useState<Item>(() => ({ title: "", text: "", who: null, begin: "", due: "", epic: null, ...start }));
   const [item, setItem] = useState(first);
   const put = (more: Partial<Item>) => setItem((was) => ({ ...was, ...more }));
   // The epics may arrive after the window has opened.
@@ -73,7 +74,10 @@ export function NewItemSheet({ project, epics, start, hides, onClose, onMade }: 
       <TextField label="Title" required missing="Enter a title, such as “Order the tills”." max={TITLE_MAX} example="Order the tills" value={item.title} onChange={(title) => put({ title })} />
       <PickOneField label="Assignee" empty="Unassigned" source={source} value={item.who} onChange={(who) => put({ who })} />
       <div className="grid gap-2">
-        <DateField label="Due" value={item.due} onChange={setDue} />
+        <div className="grid gap-4 md:grid-cols-2">
+          <DateField label="Start" value={item.begin} onChange={(begin) => put({ begin })} check={startAfter(item.due)} />
+          <DateField label="Due" value={item.due} onChange={setDue} />
+        </div>
         <QuickDays onChoose={setDue} />
         {after && <p role="status" className="text-warn">{after}</p>}
       </div>

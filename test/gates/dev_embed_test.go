@@ -98,7 +98,10 @@ func TestDevStackBuildsTheEmbedBeforeEachCompile(t *testing.T) {
 // TestDevEmbedBuildsOnceWhenBothReplicasAsk: both replicas' air rebuild at
 // once after one edit, and two frontend-builds at a time ran two npm ci over
 // one ui/node_modules, each deleting what the other installed. Run together,
-// one builds and the other waits and finds the embed built.
+// one builds and the other waits and finds the embed built. The mkdir they find
+// succeeds on a directory that is already there, as the one of uutils coreutils
+// 0.10 (Ubuntu 26.04) does when another process makes the directory between its
+// look and its own attempt, so the lock may not be a directory.
 func TestDevEmbedBuildsOnceWhenBothReplicasAsk(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -112,10 +115,12 @@ func TestDevEmbedBuildsOnceWhenBothReplicasAsk(t *testing.T) {
 		"echo built > " + embedUI + "\necho built > " + embedViewer + "\n"
 	writeFile(t, root, "fake-make", fake)
 	require(t, os.Chmod(filepath.Join(root, "fake-make"), 0o700)) // #nosec G302 -- a test fixture the test runs
+	writeFile(t, root, "bin/mkdir", "#!/bin/sh\nexec /bin/mkdir -p \"$@\"\n")
+	require(t, os.Chmod(filepath.Join(root, "bin", "mkdir"), 0o700)) // #nosec G302 -- a test fixture the test runs
 	run := func() *exec.Cmd {
 		cmd := exec.CommandContext(t.Context(), "bash", "scripts/dev-embed.sh")
 		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "MAKE="+filepath.Join(root, "fake-make"))
+		cmd.Env = append(os.Environ(), "MAKE="+filepath.Join(root, "fake-make"), "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"))
 		return cmd
 	}
 	first, second := run(), run()

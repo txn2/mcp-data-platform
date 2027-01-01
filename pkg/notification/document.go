@@ -169,8 +169,8 @@ func ValidateDocument(d Document) error {
 	if len(d.Key) > maxDocumentKeyBytes {
 		return fmt.Errorf("a notification key is at most %d bytes, not %d", maxDocumentKeyBytes, len(d.Key))
 	}
-	if len(d.Data) > MaxDocumentDataBytes {
-		return fmt.Errorf("notification data is at most %d bytes of JSON, not %d; link to an asset for more", MaxDocumentDataBytes, len(d.Data))
+	if len(d.Data) > maxDocumentDataBytes {
+		return fmt.Errorf("notification data is at most %d bytes of JSON, not %d; link to an asset for more", maxDocumentDataBytes, len(d.Data))
 	}
 	if len(d.Data) > 0 && !json.Valid(d.Data) {
 		return errors.New("notification data must be JSON")
@@ -209,9 +209,9 @@ const (
 	maxDocumentLinkBytes = 2048
 	// maxDocumentKeyBytes bounds a suppression key.
 	maxDocumentKeyBytes = 256
-	// MaxDocumentDataBytes bounds the structured data a document carries
+	// maxDocumentDataBytes bounds the structured data a document carries
 	// to a JSON webhook channel.
-	MaxDocumentDataBytes = 64 * 1024
+	maxDocumentDataBytes = 64 * 1024
 	// MaxAttachments bounds the files one document carries: five, the
 	// Mattermost per-post limit and the lowest of the kinds.
 	MaxAttachments = 5

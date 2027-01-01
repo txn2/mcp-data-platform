@@ -84,6 +84,9 @@ const (
 	// or of a work item or epic that is theirs, reaching a percentage an
 	// administrator chose (#3738). The settings page calls it Budgets and goals.
 	CategoryBudget = "budget"
+	// CategoryAssigned covers a work item that somebody else made the recipient
+	// the assignee of (#3756). The settings page calls it Assigned to you.
+	CategoryAssigned = "assigned"
 	// CategoryMessage covers a message or a report another person, or their
 	// automation, sent the recipient by name (#3044). The settings page calls
 	// it Messages.
@@ -234,6 +237,11 @@ const (
 	// Budget says which and holds the figures as the recipient reads them, About
 	// is the project, epic or work item, and ItemTitle its title.
 	KindBudget = "budget"
+	// KindAssigned tells a person that somebody else assigned work items to them
+	// (#3756). Actor is who, and Assigned says which. A row about one item has its
+	// page in ItemID and About and its title in ItemTitle; one about several names
+	// none of them.
+	KindAssigned = "assigned"
 )
 
 // threadKinds are the kinds about a feedback thread. A person whose persona
@@ -366,8 +374,24 @@ type BudgetMark struct {
 	AttributeID string `json:"attribute_id"`
 }
 
+// AssignedWork is the work items a KindAssigned notification reports: all that
+// one call assigned to its recipient.
+type AssignedWork struct {
+	// Call is the call that assigned them, whose later items join the row.
+	Call string `json:"call,omitempty"`
+	// Items are their pages. The recipient is shown and emailed the row only while
+	// they open one of them.
+	Items []string `json:"items"`
+	// Reference is the item's, WEB-12, "" for several.
+	Reference string `json:"reference,omitempty"`
+	// Projects are the projects they are in, and Project its name when it is one.
+	Projects []string `json:"projects"`
+	Project  string   `json:"project,omitempty"`
+}
+
 // About names an item: its kind (asset, collection, prompt, resource, site,
-// knowledge_page, and project, epic and work_item for a budget), its id and its owner's address, which only the owner's own
+// knowledge_page, and project, epic and work_item for a budget or an
+// assignment), its id and its owner's address, which only the owner's own
 // email uses, to say that the item is theirs.
 type About struct {
 	Kind  string `json:"kind,omitempty"`
@@ -415,6 +439,9 @@ type Payload struct {
 	// notification is about (#2512), so deleting the message can take its
 	// text out of every row it produced (#2514). Empty for every other kind.
 	EventID string `json:"event_id,omitempty"`
+	// Opened marks a comment that opened a topic of a project (#3597), which is
+	// told as the topic and not as a reply in it.
+	Opened bool `json:"opened,omitempty"`
 	// Cause is why a KindScriptRun run failed, one of the script.Cause*
 	// values (#1859), which decides whether the alert tells the owner to fix
 	// the script or that the next run should succeed. Empty for every other
@@ -444,6 +471,8 @@ type Payload struct {
 	// Budget is the percentage a KindBudget row reports, nil for every other
 	// kind.
 	Budget *BudgetMark `json:"budget,omitempty"`
+	// Assigned is the work a KindAssigned row reports, nil for every other kind.
+	Assigned *AssignedWork `json:"assigned,omitempty"`
 	// Connection carries the revocation a KindConnectionAuth alert reports and
 	// is nil for every other kind.
 	Connection *ConnectionAuth `json:"connection,omitempty"`

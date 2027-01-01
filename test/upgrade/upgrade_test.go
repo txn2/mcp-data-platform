@@ -407,6 +407,7 @@ func TestRollingUpgrade(t *testing.T) {
 	w.namesFirstPages(n)
 	write(n, "by-new").readBack(c)
 	readsTopLevel(n, c)
+	w.besideATopic(n, c)
 	write(c, "by-old").readBack(n)
 	load.await(load.done() + len(load.calls)*5)
 	calls, failures := load.stop()
@@ -437,6 +438,41 @@ func readsTopLevel(with, reader *client) {
 	}
 	if list := reader.call("manage_resource", map[string]any{"action": "list"}); !strings.Contains(fmt.Sprint(list), "top-level.txt") {
 		t.Errorf("%s does not list the file at the top level: %v", reader.p.container, list)
+	}
+}
+
+// besideATopic starts a topic of the project with one release, where the one
+// before had none (#3597), and has both write in what they both know: a comment
+// on the asset. A release that has topics reads this one, and one that has none
+// does not answer it by its id. Its search finds a person's own words alone, so
+// nobody else, an administrator included, finds the topic there.
+func (w written) besideATopic(with, reader *client) {
+	t := with.p.stack.t
+	t.Helper()
+	const words = "topic of a rolling upgrade"
+	topic := text(with.call("manage_feedback", map[string]any{"action": "create", "project_id": w.project, "title": "Berth " + w.mark, "body": words}), "id")
+	if topic == "" {
+		t.Fatalf("%s started no topic", with.p.container)
+	}
+	said := text(reader.call("manage_feedback", map[string]any{"action": "create", "asset_id": w.asset, "body": "comment beside a topic"}), "id")
+	for _, c := range []*client{with, reader} {
+		if got := c.call("manage_feedback", map[string]any{"action": "list", "asset_id": w.asset, "messages": true}); said == "" || !strings.Contains(fmt.Sprint(got), "comment beside a topic") {
+			t.Errorf("%s does not read the comment %s wrote beside a topic: %v", c.p.container, reader.p.container, got)
+		}
+	}
+	got := with.call("manage_feedback", map[string]any{"action": "get", "thread_id": topic})
+	if !strings.Contains(fmt.Sprint(got), words) {
+		t.Errorf("%s does not read back the topic it started: %v", with.p.container, got)
+	}
+	if _, err := reader.try(t.Context(), "manage_feedback", map[string]any{"action": "list", "project_id": w.project}); err == nil {
+		return
+	}
+	if got, err := reader.try(t.Context(), "manage_feedback", map[string]any{"action": "get", "thread_id": topic}); err == nil {
+		t.Errorf("%s, which has no topics, answers one: %v", reader.p.container, got)
+	}
+	made := with.rest(http.MethodPost, "/api/v1/admin/auth/keys", map[string]any{"name": "beside-a-topic", "roles": []string{"admin"}})
+	if got := reader.p.connectWith(text(made, "key")).call("search", map[string]any{"intent": words}); strings.Contains(fmt.Sprint(got), topic) {
+		t.Errorf("%s, which has no topics, finds one for somebody who did not write it: %v", reader.p.container, got)
 	}
 }
 
@@ -493,11 +529,14 @@ func steps(w written) []step {
 			}})
 		}
 	}
-	for name, tool := range map[string]string{"save": "save_asset", "capture": "memory_capture"} {
+	for name, tool := range map[string]string{"save": "save_asset", "capture": "memory_capture", "comment": "manage_feedback"} {
 		out = append(out, step{tool, func(ctx context.Context, c *client, i int) error {
 			args := map[string]any{"name": fmt.Sprintf("Load %d", i), "content": fmt.Sprintf("load %d", i), "content_type": "text/plain", "description": "Load."}
-			if name == "capture" {
+			switch name {
+			case "capture":
 				args = map[string]any{"type": "personal_preference", "content": fmt.Sprintf("a memory kept under load %d", i)}
+			case "comment":
+				args = map[string]any{"action": "create", "asset_id": w.asset, "body": fmt.Sprintf("a comment under load %d", i)}
 			}
 			_, err := c.try(ctx, tool, args)
 			return err

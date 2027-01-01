@@ -258,7 +258,15 @@ type ApplyOptions struct {
 	// Only is the versions a revert was decided on: it takes back exactly
 	// them, or nothing (#3584). Nil takes back whatever is above its version.
 	Only []int
+	// Confined refuses a migration that reads or changes anything outside
+	// Schema, or could without it being seen (#3753): what someone who is not
+	// an administrator applies.
+	Confined bool
 }
+
+// CodeOutsideSchema refuses a confined migration that reaches outside its
+// schema, or could without it being seen.
+const CodeOutsideSchema = "outside_schema"
 
 // CodeMigrationsChanged refuses a revert whose migrations are not the ones it
 // was decided on.

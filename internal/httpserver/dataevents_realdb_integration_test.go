@@ -98,6 +98,7 @@ personas:
   admin: {display_name: Administrator, roles: [admin], tools: {allow: ["*"]}, connections: {allow: ["*"]}}
   analyst: {display_name: Analyst, roles: [analyst], tools: {allow: ["*"]}, connections: {allow: ["*"]}}
   operations: {display_name: Operations, roles: [operations], tools: {allow: ["*"]}, connections: {allow: ["*"]}}
+  client: {display_name: Client, roles: [client], external: true}
 toolkits:
   s3:
     enabled: true
@@ -114,6 +115,7 @@ type deployment struct {
 	base                 string
 	db                   *sql.DB
 	sam, dana, kim, root *person
+	tokens               map[string]string
 }
 
 type person struct {
@@ -142,6 +144,7 @@ func deploy(t *testing.T) *deployment {
 		"dana": signedIn("sub-dana", "dana@example.com", "operations", true),
 		"kim":  signedIn("sub-kim", "kim@example.com", "analyst", true),
 		"root": signedIn("sub-root", "root@example.com", "admin", true),
+		"cleo": signedIn("sub-cleo", "cleo@example.com", "client", true),
 	}.tokens(t)
 	cfg, err := platform.LoadConfigFromBytes(fmt.Appendf(nil, eventsConfig, dsn, issuer, objects.URL))
 	require.NoError(t, err)
@@ -159,7 +162,7 @@ func deploy(t *testing.T) *deployment {
 	go func() { defer close(served); _ = Serve(ctx, p.MCPServer(), p, address) }()
 	t.Cleanup(func() { cancel(); <-served; _ = p.Stop(context.Background()); _ = p.Close() })
 
-	d := &deployment{t: t, base: "http://" + address, db: db}
+	d := &deployment{t: t, base: "http://" + address, db: db, tokens: tokens}
 	require.Eventually(t, func() bool {
 		res, err := http.Get(d.base + "/readyz") //nolint:noctx // polled to a bound
 		if err != nil {

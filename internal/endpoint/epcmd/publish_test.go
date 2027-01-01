@@ -101,6 +101,82 @@ func TestOwnerPublishesAnInternalForm(t *testing.T) {
 	assert.Empty(t, s.byID)
 }
 
+// TestAnOwnerBindsForSignedInPeopleInTheFirstEnvironment is #3753: while only
+// the first environment of their application runs the script, its owner binds,
+// changes, turns off and deletes an endpoint of it for signed-in people, and no
+// other. Every refusal changes nothing.
+func TestAnOwnerBindsForSignedInPeopleInTheFirstEnvironment(t *testing.T) {
+	ctx := context.Background()
+	s := newStore()
+	h := handler(s)
+	refusal := ""
+	h.MayBind = func(_ context.Context, actor string, run bool, scriptID string) (string, error) {
+		assert.Equal(t, []any{"jane@example.com", "s1"}, []any{actor, scriptID})
+		if run {
+			return "an automation never releases", nil
+		}
+		return refusal, nil
+	}
+	mine := &script.Script{ID: "s1", Name: "lookup", OwnerEmail: "jane@example.com", Source: lookup.Source}
+	req := func(in Input) Request { return Request{Input: in, Script: mine, Actor: "jane@example.com"} }
+
+	for mode, check := range map[string]string{epbinding.AuthPublic: "", epbinding.AuthBotCheck: "main", epbinding.AuthApplication: ""} {
+		_, err := h.Set(ctx, req(Input{Endpoint: "orders", AuthMode: mode, BotCheck: check}))
+		require.ErrorIs(t, err, epbinding.ErrNotAllowed, mode)
+		assert.Contains(t, err.Error(), "people who are not signed in to this platform")
+	}
+	assert.Empty(t, s.byID, "nothing is bound")
+
+	_, err := h.Set(ctx, req(Input{Endpoint: "orders", AuthMode: epbinding.AuthAuthenticated, Methods: []string{"GET"}}))
+	require.NoError(t, err)
+	b := s.only(t, "s1")
+	_, err = h.Set(ctx, req(Input{Endpoint: "orders", AuthMode: epbinding.AuthPublic}))
+	require.ErrorIs(t, err, epbinding.ErrNotAllowed, "opening the one they bound")
+	assert.Equal(t, epbinding.AuthAuthenticated, s.byID[b.ID].AuthMode)
+	_, err = h.Enable(ctx, req(Input{}), &b, false)
+	require.NoError(t, err)
+	assert.False(t, s.byID[b.ID].Enabled)
+
+	run := req(Input{Endpoint: "orders", AuthMode: epbinding.AuthAuthenticated})
+	run.Run = true
+	_, err = h.Set(ctx, run)
+	require.ErrorIs(t, err, epbinding.ErrNotAllowed)
+	assert.Contains(t, err.Error(), "An automation never releases")
+
+	open := b
+	open.AuthMode = epbinding.AuthPublic
+	s.byID[b.ID] = open
+	for name, act := range map[string]func() error{
+		"closing an administrator's": func() error {
+			_, err := h.Set(ctx, req(Input{Endpoint: "orders", AuthMode: epbinding.AuthAuthenticated}))
+			return err
+		},
+		"turning it on": func() error { _, err := h.Enable(ctx, req(Input{}), &open, true); return err },
+		"deleting it":   func() error { return h.Delete(ctx, req(Input{}), &open) },
+	} {
+		require.ErrorIs(t, act(), epbinding.ErrNotAllowed, name)
+		assert.Equal(t, open, s.byID[b.ID], name)
+	}
+
+	s.byID[b.ID] = b
+	refusal = "release 5 in prod holds it"
+	require.ErrorIs(t, h.Delete(ctx, req(Input{}), &b), epbinding.ErrNotAllowed)
+	_, err = h.Set(ctx, req(Input{Endpoint: "orders-2", AuthMode: epbinding.AuthAuthenticated}))
+	require.ErrorIs(t, err, epbinding.ErrNotAllowed)
+	assert.Contains(t, err.Error(), "an administrator binds an endpoint that is not a form")
+	assert.Contains(t, err.Error(), "Release 5 in prod holds it")
+	assert.Len(t, s.byID, 1)
+
+	refusal = ""
+	require.NoError(t, h.Delete(ctx, req(Input{}), &b))
+	assert.Empty(t, s.byID)
+
+	h.MayBind = func(context.Context, string, bool, string) (string, error) { return "", errors.New("down") }
+	_, err = h.Set(ctx, req(Input{Endpoint: "orders", AuthMode: epbinding.AuthAuthenticated}))
+	require.Error(t, err)
+	require.NotErrorIs(t, err, epbinding.ErrNotAllowed, "a store that is down is no refusal")
+}
+
 // TestPublicNeedsAnApprovedVersion is #2494's fifth requirement: the owner
 // is refused public and bot_check until a version is approved, naming the
 // request to file; once one is, they switch it whenever they choose. An

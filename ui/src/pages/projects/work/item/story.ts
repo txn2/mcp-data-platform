@@ -1,7 +1,7 @@
 import { readEntryHistory, type SaidValue } from "@/api/portal/hooks/logs";
 import { readWorkVersion, type Epic, type WorkChange, type WorkState } from "@/api/portal/hooks/work";
 import { did, type Actor, type HistoryEntry, type SentencePart } from "@/lib/discussion";
-import { sayDay, short, stateOf } from "../workWords";
+import { sayBoth, sayDay, short, stateOf } from "../workWords";
 
 // The history of a work item or an epic (#3320, #3321).
 
@@ -17,6 +17,23 @@ type Said = Pick<HistoryEntry, "kind" | "did" | "what" | "before" | "after" | "r
 const STATUS: Record<string, string> = { open: "reopened the epic", closed: "closed the epic", active: "reactivated the epic", archived: "archived the epic" };
 
 const day = (value: string) => (value ? sayDay(value) : "");
+
+/** A start and a due date, as a change of both has them: "2027-01-04/2027-01-15". */
+export function datesOf(value: string): { start: string; due: string } {
+  const [start = "", due = ""] = value.split("/");
+  return { start, due };
+}
+
+function datesSaid({ from, to }: WorkChange): Said {
+  const [before, after] = [datesOf(from), datesOf(to)];
+  const words = (): SentencePart[] => {
+    if (!after.start && !after.due) return did`removed the start date and the due date`;
+    if (!after.start) return did`set the due date to ${day(after.due)} and removed the start date`;
+    if (!after.due) return did`set the start date to ${day(after.start)} and removed the due date`;
+    return did`set the start date to ${day(after.start)} and the due date to ${day(after.due)}`;
+  };
+  return { kind: "field", did: words(), what: "dates", before: sayBoth(before), after: sayBoth(after) };
+}
 
 function textSaid({ from, to }: WorkChange, { id }: Told, what: "title" | "description"): Said {
   const part = what === "title" ? "title" : "body";
@@ -57,6 +74,8 @@ const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
   work_assigned: personSaid,
   epic_owner: personSaid,
   work_due: ({ from, to }) => ({ kind: "field", did: to ? did`set the due date to ${day(to)}` : did`removed the due date`, what: "day", before: day(from), after: day(to) }),
+  work_start: ({ from, to }) => ({ kind: "field", did: to ? did`set the start date to ${day(to)}` : did`removed the start date`, what: "start", before: day(from), after: day(to) }),
+  work_dates: datesSaid,
   work_moved: ({ from, to }, { epics }) => {
     const name = (id: string) => epics.find((e) => e.id === id || e.reference === id)?.title ?? "a deleted epic";
     return { kind: "field", did: did`moved it to the epic ${short(name(to))}`, what: "epic", before: name(from), after: name(to) };
@@ -72,6 +91,8 @@ const SAY: Record<string, (c: WorkChange, told: Told) => Said> = {
   log_entry_removed: ({ to }) => ({ kind: "field", did: did`deleted an entry in ${to}` }),
 };
 SAY.epic_due = SAY.work_due!;
+SAY.epic_start = SAY.work_start!;
+SAY.epic_dates = datesSaid;
 
 export function changesOf(history: WorkChange[] = [], told: Told): HistoryEntry[] {
   return history.map((c, i) => ({

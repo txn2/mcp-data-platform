@@ -16,9 +16,10 @@ import (
 
 // Feedback activity feed (#617). A single self-scoped, cross-artifact view of
 // every feedback thread on items the caller can view (owned or shared assets,
-// collections, and prompts, and every knowledge page the caller reads, #2908), most recent activity first. It doubles as a
-// lightweight notification surface: with no push notifications, this is how a
-// user discovers that something they can access has new feedback. Global-prompt
+// collections, and prompts, every knowledge page the caller reads, #2908, and
+// the topics of the projects they open, #3597), most recent activity first. It
+// doubles as a lightweight notification surface: with no push notifications, this
+// is how a user discovers that something they can access has new feedback. Global-prompt
 // chatter is intentionally excluded so the feed stays personal to the caller.
 
 // threadActivityItem is an activity-feed row: a thread enriched with a
@@ -32,7 +33,7 @@ type threadActivityItem struct {
 // feedbackActivity handles GET /api/v1/portal/feedback/activity.
 //
 // @Summary      Feedback activity feed
-// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page the caller reads, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
+// @Description  Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared), every knowledge page the caller reads and the topics of every project the caller can open, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.
 // @Tags         Feedback
 // @Produce      json
 // @Param        limit   query  int  false  "Page size"
@@ -61,7 +62,8 @@ func (h *Handler) feedbackActivity(w http.ResponseWriter, r *http.Request) {
 	// A knowledge page's threads are listed for a persona that opens
 	// knowledge pages, by the check the pages use (#2908).
 	pages := h.cfg.KnowledgePages != nil && portalperm.Admits(r.Context(), http.MethodGet, knowledgePagesRoute)
-	if targets.empty() && !pages {
+	topics := portalperm.Admits(r.Context(), http.MethodGet, topicsRoute)
+	if targets.empty() && !pages && !topics {
 		httpjson.WriteJSON(w, http.StatusOK, pagedResponse{Data: []threadActivityItem{}, Limit: threads.DefaultThreadLimit})
 		return
 	}
@@ -74,6 +76,7 @@ func (h *Handler) feedbackActivity(w http.ResponseWriter, r *http.Request) {
 		// knowledge pages (#2908); the store leaves out the threads on a page
 		// they do not read.
 		IncludeKnowledgePages: pages,
+		IncludeProjects:       topics,
 		Limit:                 intParam(r, paramLimit, threads.DefaultThreadLimit),
 		Offset:                intParam(r, paramOffset, 0),
 		SharedOnly:            h.external(user),
@@ -298,6 +301,8 @@ func targetActivityLabel(t threads.ThreadWithMeta, n targetNames) string {
 		return labelOrFallback(n.prompts[t.PromptID], "Prompt")
 	case portaldomain.TargetTypeKnowledgePage:
 		return labelOrFallback(n.pages[t.KnowledgePageID], "Knowledge page")
+	case portaldomain.TargetTypeProject:
+		return labelOrFallback(t.Title, "Topic")
 	default:
 		return "General feedback"
 	}

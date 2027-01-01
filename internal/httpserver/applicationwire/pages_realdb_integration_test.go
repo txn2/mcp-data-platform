@@ -246,8 +246,9 @@ func TestPages_Environments_RealDB(t *testing.T) {
 	others := rowsIn(p.ok(sam, "GET", "applications/shop/environment-facts", ""), "environments")
 	assert.Nil(t, others[0]["connections"], "a member who does not own it is not told what the variables name")
 
-	code, _ := p.call(dana, "GET", "applications/shop/environments/dev/preview?action=promote", "")
-	assert.Equal(t, http.StatusForbidden, code, "administrators promote")
+	code, _ := p.call(sam, "GET", "applications/shop/environments/dev/preview?action=promote", "")
+	assert.Equal(t, http.StatusForbidden, code, "administrators promote, and the owner asks one to (#3753)")
+	assert.Equal(t, "prod", p.ok(dana, "GET", "applications/shop/environments/dev/preview?action=promote", "")["environment"], "the owner reads what they ask for")
 	move := p.ok(theAdmin, "GET", "applications/shop/environments/dev/preview?action=promote", "")
 	assert.Equal(t, "prod", move["environment"])
 	assert.Equal(t, true, move["same"], "both releases run the same version")

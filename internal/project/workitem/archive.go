@@ -58,7 +58,7 @@ func checkedArchive(f ArchiveFilter) (ArchiveFilter, error) {
 		return f, refused("outcome is done, dropped or backlog")
 	}
 	for _, d := range []*string{&f.ClosedFrom, &f.ClosedTo, &f.ArchivedFrom, &f.ArchivedTo} {
-		on, err := parseDue(*d)
+		on, err := parseDate(*d, "closing")
 		if err != nil {
 			return f, refused("a date is written as YYYY-MM-DD")
 		}

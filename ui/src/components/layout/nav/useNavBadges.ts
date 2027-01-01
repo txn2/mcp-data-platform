@@ -21,9 +21,9 @@ const workBadge = (due: number): NavBadge => ({ count: due, label: due > 0 ? `${
  * page: a person of an external persona does not, and is not asked for its
  * count.
  *
- * The portal sends no push notifications, so the bar is where someone finds
- * out that something needs them without opening the page (#617, #2907). It
- * counts only what waits on them: what any one of a group may answer, such as
+ * The bar is where someone finds out that something needs them without opening
+ * the page (#617, #2907), as soon as it does (#3601). It counts only what waits
+ * on them: what any one of a group may answer, such as
  * an insight to review, is counted where it is listed (#3600).
  */
 export function useNavBadges(work = false): Record<string, NavBadge> {

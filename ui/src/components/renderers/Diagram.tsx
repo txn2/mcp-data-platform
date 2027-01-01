@@ -1,4 +1,7 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
+import { ImageDown } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
 
 // Mermaid is loaded only when a text actually contains a diagram fence.
 // See MermaidBlock for why it is a separate module.
@@ -25,3 +28,10 @@ export function isDiagram(pre: unknown): boolean {
  * hides nothing.
  */
 export const mayLoad = (source: string) => /@\{[^]*\bimg\b|<[a-z][^>]*=|url\(|@import|image-set\(|\\(?!n)/i.test(source);
+
+/** A diagram in what somebody wrote. One that may load a picture from elsewhere is drawn when the reader asks. */
+export function AskedDiagram({ source }: { source: string }) {
+  const [asked, setAsked] = useState(false);
+  if (asked || !mayLoad(source)) return <Diagram source={source} />;
+  return <Button type="button" variant="outline" size="xs" onClick={() => setAsked(true)}><ImageDown aria-hidden />Load the diagram, with pictures from elsewhere</Button>;
+}

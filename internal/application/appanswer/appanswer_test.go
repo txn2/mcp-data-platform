@@ -14,6 +14,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/apprename"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	postgreskit "github.com/txn2/mcp-data-platform/pkg/toolkits/postgres"
 )
 
 // A move that left a site where it was has a code, so that a page does not say
@@ -28,10 +29,14 @@ func TestError_ASiteThatWasLeft(t *testing.T) {
 
 func TestError(t *testing.T) {
 	for want, errs := range map[int][]error{
-		http.StatusNotFound:            {application.ErrNotFound, application.ErrNoRelease, application.ErrNoPart, appidentity.ErrNotFound},
-		http.StatusForbidden:           {application.ErrNotAllowed, appidentity.ErrNotAllowed},
-		http.StatusConflict:            {application.ErrStale, application.ErrMoving, application.ErrMoveLost, application.ErrNameTaken, &apprename.WaitingError{}, application.Looked("dev", 7, application.Release{Number: 8})},
-		http.StatusUnprocessableEntity: {&application.RefusedError{Msg: "no"}, &appidentity.RefusedError{}, &approval.RefusedError{}},
+		http.StatusNotFound:  {application.ErrNotFound, application.ErrNoRelease, application.ErrNoPart, appidentity.ErrNotFound},
+		http.StatusForbidden: {application.ErrNotAllowed, appidentity.ErrNotAllowed},
+		http.StatusConflict:  {application.ErrStale, application.ErrMoving, application.ErrMoveLost, application.ErrNameTaken, &apprename.WaitingError{}, application.Looked("dev", 7, application.Release{Number: 8})},
+		http.StatusUnprocessableEntity: {
+			&application.RefusedError{Msg: "no"}, &appidentity.RefusedError{}, &approval.RefusedError{},
+			// An owner's migration that reaches outside its schema (#3753).
+			&postgreskit.RefusedError{Code: postgreskit.CodeOutsideSchema},
+		},
 		http.StatusInternalServerError: {errors.New("boom")},
 	} {
 		for _, err := range errs {

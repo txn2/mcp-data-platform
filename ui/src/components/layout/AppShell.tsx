@@ -10,6 +10,7 @@ import { OwnHeading } from "@/lib/pageHeading";
 import { portalSectionVisible } from "@/lib/portalAccess";
 import { isAdminRoute, isKnownRoute } from "@/lib/portalRoutes";
 import { cn } from "@/lib/utils";
+import { useDesktopFrame, useLiveUpdates } from "@/lib/live/useLiveUpdates";
 import { useAuthStore } from "@/stores/auth";
 import { useAddress } from "./address";
 import { AdminPages } from "./AdminPages";
@@ -25,7 +26,7 @@ import { PhoneBar, Rail, type PanelName } from "./nav/Rail";
 import { useRemembered } from "./nav/remembered";
 import { DockedPanel, FloatingPanel } from "./nav/SidePanel";
 import { useNavBadges } from "./nav/useNavBadges";
-import { BuildNotice, OfflineNotice, UnverifiedNotice } from "./Notices";
+import { BuildNotice, LiveNotice, OfflineNotice, UnverifiedNotice } from "./Notices";
 import { PageArea } from "./PageArea";
 import { PageHeading, useAbout } from "./PageHeading";
 import { PageFailed } from "./PageStates";
@@ -108,6 +109,8 @@ export function AppShell() {
 
   const sections = useMemo(() => portalNavItems.filter((s) => portalSectionVisible(s.path, portal)), [portal]);
   const badges = useNavBadges(!portal.external);
+  useLiveUpdates();
+  useDesktopFrame(badges["/feedback"], navigate);
   const bar = useBar();
   const [bare, setBare] = useRemembered("sidebar-collapsed", false);
   const section = sectionOf(route, sections, isAdmin);
@@ -151,6 +154,7 @@ export function AppShell() {
       {panel.docked && <DockedPanel title={panelTitle("here", section)} onHide={panel.hide}>{drawn("here")}</DockedPanel>}
       <div ref={main} id="page" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">
         <OfflineNotice />
+        <LiveNotice />
         <BuildNotice />
         <UnverifiedNotice />
         <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={toPage} goBack={goBack} beside={besideOf(panel, panelOf(section))} about={about} />

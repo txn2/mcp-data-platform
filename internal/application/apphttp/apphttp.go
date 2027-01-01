@@ -3,7 +3,8 @@
 // actions the manage_application tool takes, through the same service and
 // under the same rules. Everyone signed in reads; an application's owner and
 // administrators edit it; administrators release, roll back, export and
-// import. Every write is audited as a manage_application call from the
+// import, and the owner has the first environment of two or more (#3753).
+// Every write is audited as a manage_application call from the
 // portal.
 package apphttp
 
@@ -160,7 +161,7 @@ func ActorOf(w http.ResponseWriter, r *http.Request, who func(*http.Request) *ap
 	actor := *a
 	// A request a tool call made to the platform's own API is an agent's
 	// (#2706): its promote and rollback wait on a person like the tool's.
-	actor.Agent = selfcall.ByTool(r.Context())
+	actor.Agent, actor.Run = selfcall.ByTool(r.Context()), selfcall.ByRun(r.Context())
 	return actor, true
 }
 
@@ -689,7 +690,7 @@ func (h *handler) removePart(w http.ResponseWriter, r *http.Request) {
 // release releases an application.
 //
 // @Summary      Release an application
-// @Description  Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679): the problem's type ends in site-contract, sites names each and can_force is true. A site with no release to move to is refused with a type ending in site-not-ready and can_force false, since there is nothing to pin. A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators.
+// @Description  Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679): the problem's type ends in site-contract, sites names each and can_force is true. A site with no release to move to is refused with a type ending in site-not-ready and can_force false, since there is nothing to pin. A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators, and for the owner of an application with two or more environments, without force (#3753): their migrations may change and read nothing outside the schema of the first environment, a site moves only when they manage it, and the release is refused while that environment shares its schema.
 // @Accept       json
 // @Param        app   path  string          true   "Application name or id"
 // @Param        body  body  releaseRequest  false  "A note on the release"
@@ -723,7 +724,7 @@ func (h *handler) release(w http.ResponseWriter, r *http.Request) {
 // rollback restores an earlier release's pins.
 //
 // @Summary      Roll an application back
-// @Description  Restores the pins of to_release, or of the release before the current one, and reverts the migrations the releases since applied when each has a down migration; the rollback records which it reverted or why it reverted none. A migration applied beside the releases is never taken back: 422 names it. With running and reverts, what was looked at, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators; an agent's waits for a person where only people release (409 APPROVAL_REQUIRED).
+// @Description  Restores the pins of to_release, or of the release before the current one, and reverts the migrations the releases since applied when each has a down migration; the rollback records which it reverted or why it reverted none. A migration applied beside the releases is never taken back: 422 names it. With running and reverts, what was looked at, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. It is the rollback of the last environment, for administrators; an agent's waits for a person where only people release (409 APPROVAL_REQUIRED).
 // @Accept       json
 // @Param        app   path  string           true   "Application name or id"
 // @Param        body  body  rollbackRequest  false  "The release to restore"

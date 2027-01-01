@@ -35,11 +35,19 @@ An endpoint is one kind of a script's [handlers](handlers.md) (#2441). A script
 may answer several endpoints, at most 20, each an endpoint handler of its own
 with its own name, settings and on or off state.
 
-Binding a script to an endpoint is an administrator's, with one exception: the
-owner of a form (a script defining `form_spec` and `form_submit`) binds,
-changes, turns on and turns off their own form (#2494). Every other caller,
-and the owner of a script that is not a form, is refused on every surface,
-naming why.
+Binding a script to an endpoint is an administrator's, with two exceptions:
+
+- The owner of a form (a script defining `form_spec` and `form_submit`) binds,
+  changes, turns on and turns off their own form (#2494).
+- The owner of an application that has two or more environments does so with
+  their own script in it, for signed-in people (`auth_mode: authenticated`),
+  while no later environment's release holds the script (#3753). An endpoint
+  has no environment: it answers in every one whose release holds the script.
+  Once a later one does, the endpoint is an administrator's to change, turn off
+  and delete. An endpoint that answers people who are not signed in, or the
+  people of the application's own sign-in, always is.
+
+Every other caller, and an automation, is refused on every surface, naming why.
 
 A form's owner publishes it to the signed-in people of the deployment
 (`auth_mode: authenticated`) with no administrator involved: its `form_spec`
@@ -74,8 +82,9 @@ removed, and a call to one is refused naming its replacement (see
 [Handlers](handlers.md#the-commands-they-replaced)).
 
 On the portal, the automation's page shows its endpoints on the **Handlers**
-tab, and an administrator, or a form's owner, adds, changes,
-turns on and off and deletes them there. The routes are
+tab, and an administrator, a form's owner, or the owner of an application that
+only its first environment runs, adds, changes, turns on and off and deletes
+them there. The routes are
 `GET|POST /api/v1/portal/scripts/{id}/handlers`,
 `GET|PUT|DELETE /api/v1/portal/handlers/{id}` and
 `POST /api/v1/portal/handlers/{id}/enable|disable`.

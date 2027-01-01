@@ -970,7 +970,10 @@ On `SIGTERM` (a rolling deploy), the server:
 
 1. Marks readiness draining so the load balancer stops routing new connections, then
    waits `server.shutdown.pre_shutdown_delay` for deregistration.
-2. Drains in-flight HTTP requests and, beside them, the managed-script runs
+2. Ends the streams of open portal pages (#3601), so that they do not hold the drain.
+   Each page connects to another replica by itself, at a moment of its own within 8
+   seconds.
+3. Drains in-flight HTTP requests and, beside them, the managed-script runs
    executing on this replica, which stops claiming new ones at the signal and lets
    those finish inside the same grace period (#2058). After a short settle it
    **closes live MCP sessions**. Long-lived SSE and streamable-HTTP streams never go idle on their own,
@@ -985,6 +988,34 @@ On `SIGTERM` (a rolling deploy), the server:
 Relevant settings under `server.shutdown` are `pre_shutdown_delay` and
 `grace_period`; size them so the full sequence fits inside the pod's
 `terminationGracePeriodSeconds`.
+
+### Live updates of the portal
+
+An open portal page holds one request, `GET /api/v1/portal/live`, on which the server
+says that something is new (#3601): server-sent events, on the same port as the rest,
+that carry a kind and an id and no text. The page then reads what changed through the
+routes it always used. Several tabs of a browser share one stream. A change made on
+one replica reaches the pages of the others through PostgreSQL `LISTEN`/`NOTIFY`, on
+the channel `portal_live`, so nothing has to route a person to one replica.
+
+What a proxy in front of the platform has to do:
+
+- Pass a response on as it comes. The route answers with `X-Accel-Buffering: no`,
+  which nginx follows; another proxy that buffers whole responses has to be told not
+  to for this path.
+- Keep a connection open for longer than 15 seconds without data, which is how often
+  the stream sends a sign of life.
+
+Where a stream does not get through, nothing breaks: the page says that live updates
+are interrupted and reads what is new at its usual intervals, 20 seconds for a
+discussion and 60 for the Inbox.
+
+A stream ends when its session does: at a sign-out on any replica, when the session
+or key it was opened with expires or is revoked, and within 30 seconds when the
+person may no longer use the portal. Whether somebody is told of a change is decided
+when it is sent, so a person taken off a project hears nothing about it from then on.
+One person holds at most 12 streams on a replica; a further page reads at its
+intervals.
 
 ### Per-client behavior
 

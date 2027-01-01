@@ -1,16 +1,19 @@
 import { Children, useCallback, useContext, useState, type ReactNode } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { TaskSign, useTasks } from "@/components/ui/task-box";
 import { useViewerPlace, ViewerEmpty, ViewerFrame } from "@/components/ui/viewer";
+import { addressOf } from "./address";
 import { CodeBox } from "./CodeBox";
-import { Diagram, isDiagram } from "./Diagram";
+import { AskedDiagram, Diagram, isDiagram } from "./Diagram";
+import { Picture, PlacedPicture } from "./Picture";
 import { TableBox } from "./TableBox";
 import { EntityChip, PlaceIcon } from "@/components/knowledge/EntityChip";
 import { AssetLinkContext, assetLinkId, externalLinkProps, portalAssetHref } from "@/lib/assetLinks";
 import { isRefUrn, namedRef, REF_TOKEN_SOURCE, trimRefToken, unopenedText, wordsOfRef, type ResolvedRef } from "@/lib/entityRefs";
+import { placedId } from "@/lib/filePlace";
 import { rehypeTaskPlaces } from "@/lib/tasks";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -138,6 +141,21 @@ function Unopened({ urn, children }: { urn: string; children?: ReactNode }) {
   return text === written ? <>{children}</> : <span className="text-muted-foreground">{text}</span>;
 }
 
+type ImgProps = React.ComponentProps<"img"> & { node?: unknown };
+
+/** A picture that loads from elsewhere when the reader asks. */
+const Asked = ({ src, alt }: ImgProps) => <Picture src={typeof src === "string" ? src : undefined} alt={alt} />;
+
+/** A picture that names a file of Resources is that file. Any other is as it is written. */
+function Named({ node: _node, ...rest }: ImgProps) {
+  const id = placedId(typeof rest.src === "string" ? rest.src : undefined);
+  if (id) return <PlacedPicture id={id} alt={rest.alt} />;
+  return rest.src ? <img {...rest} /> : <>{rest.alt}</>;
+}
+
+/** How a picture is drawn: not at all on a vendor's page, when asked, or as written. */
+const pictureFor = (vendor?: boolean, asks?: boolean): Components["img"] => (vendor ? ({ src }: ImgProps) => <UnloadedImage src={src} /> : asks ? Asked : Named);
+
 export function MarkdownRenderer({
   content,
   bare,
@@ -147,6 +165,7 @@ export function MarkdownRenderer({
   vendor,
   values,
   onTask,
+  asks,
 }: {
   content: string | null | undefined;
   bare?: boolean;
@@ -162,6 +181,8 @@ export function MarkdownRenderer({
   values?: string[];
   /** Presses the task whose list item starts at a place in the text, for whoever may change it. Without it the boxes are only read. */
   onTask?: (at: number, on: boolean) => void;
+  /** Nothing is loaded from elsewhere, a picture or a diagram with one, until the reader asks (#3755). */
+  asks?: boolean;
 }) {
   const follower = useContext(AssetLinkContext);
   const { fill } = useViewerPlace();
@@ -225,7 +246,7 @@ export function MarkdownRenderer({
         if (lang === "mermaid" && vendor) {
           return <UndrawnDiagram source={text} />;
         }
-        if (lang === "mermaid") return <Diagram source={text} />;
+        if (lang === "mermaid") return asks ? <AskedDiagram source={text} /> : <Diagram source={text} />;
 
         return (
           <code className={className} {...rest}>
@@ -233,7 +254,7 @@ export function MarkdownRenderer({
           </code>
         );
       },
-      [vendor],
+      [vendor, asks],
     ),
     table: TableBox,
     input: task,
@@ -245,11 +266,8 @@ export function MarkdownRenderer({
       ),
       [],
     ),
+    img: pictureFor(vendor, asks),
   };
-
-  if (vendor) {
-    components.img = ({ src }: React.ComponentProps<"img"> & { node?: unknown }) => <UnloadedImage src={src} />;
-  }
 
   if (!content?.trim()) return bare ? null : <ViewerFrame name={name}><ViewerEmpty /></ViewerFrame>;
 
@@ -265,9 +283,9 @@ export function MarkdownRenderer({
         remarkPlugins={pluginsFor(values)}
         rehypePlugins={[rehypeTaskPlaces]}
         components={components}
-        // Preserve entity-reference URNs (mcp:/urn:) so the `a` override can chip
-        // them; everything else keeps react-markdown's default URL sanitization.
-        urlTransform={(url) => (isRefUrn(url) ? url : defaultUrlTransform(url))}
+        // An entity reference (mcp:) is kept, so the `a` override can chip it;
+        // everything else keeps react-markdown's default URL sanitization.
+        urlTransform={addressOf}
       >
         {content}
       </ReactMarkdown>

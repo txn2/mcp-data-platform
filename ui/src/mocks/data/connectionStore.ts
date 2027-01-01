@@ -196,7 +196,7 @@ export function saveMockConnection(kind: ConnectionKind, name: string, config: R
 }
 
 /** The settings the server never shows again. */
-const SECRET = /^(password|credential|path_secret|secret_access_key|session_token|session_login_secret|oauth_client_secret|oauth_password|jwt_client_secret|jwt_private_key_pem|mtls_client_key_pem|google_service_account_json)$/;
+const SECRET = /^(password|credential|path_secret|secret_access_key|session_token|session_login_secret|oauth_client_secret|oauth_password|jwt_client_secret|jwt_private_key_pem|mtls_client_key_pem|google_service_account_json|aws_secret_access_key)$/;
 function hide(key: string, value: unknown): unknown {
   if (key === "static_headers") return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, hide("credential", v)]));
   return SECRET.test(key) && typeof value === "string" && !value.startsWith("{{secret:") ? REDACTED : value;

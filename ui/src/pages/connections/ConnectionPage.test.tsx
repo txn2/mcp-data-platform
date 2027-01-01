@@ -130,6 +130,24 @@ describe("the sign-in", () => {
     expect(sentTo(sent, "POST", /oauth-start/)[0]?.body).toMatchObject({ return_url: expect.stringMatching(/\/admin\/connections\/mcp\/chat\/sign-in$/) });
   });
 
+  it("runs in the browser when the page is in Plexara Desktop, and shows how it ended by itself (#3720)", async () => {
+    window.plexaraDesktop = { version: 1, renewSession: async () => true, signIn: vi.fn(), setUnread: vi.fn(), notify: vi.fn(), onOpen: vi.fn() };
+    onTestFinished(() => { delete window.plexaraDesktop; });
+    const sent = open("/mcp/chat/sign-in", http.post("/api/v1/admin/connections/:kind/:name/oauth-start", () => HttpResponse.json({ authorization_url: "https://login.chat.example.com/authorize?x=1" })));
+    await screen.findAllByText("Not signed in yet");
+    const assign = vi.fn();
+    const { pathname, search, hash, origin, href } = window.location;
+    const before = Object.getOwnPropertyDescriptor(window, "location")!;
+    Object.defineProperty(window, "location", { configurable: true, value: { pathname, search, hash, origin, href, assign } });
+    onTestFinished(() => { Object.defineProperty(window, "location", before); });
+    await press("Sign in");
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://login.chat.example.com/authorize?x=1"));
+    expect(sentTo(sent, "POST", /oauth-start/)[0]?.body).toMatchObject({ own_window: true });
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeEnabled();
+    Object.assign(findMockConnection("mcp", "chat")!, { problems: [], sign_in: { state: "ok", at: new Date().toISOString(), renews: true } });
+    await waitFor(() => expect(screen.queryByText("Not signed in yet")).toBeNull(), { timeout: 6_000 });
+  }, 15_000);
+
   it("does not follow an address that is not a web address", async () => {
     open("/api/shop-test/sign-in", http.post("/api/v1/admin/connections/:kind/:name/oauth-start", () => HttpResponse.json({ authorization_url: "javascript:alert(1)" })));
     await press("Sign in again");

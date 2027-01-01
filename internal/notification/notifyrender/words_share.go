@@ -180,6 +180,33 @@ func budgetLetter(n notification.Notification, _ facts) letter {
 	return letter{Subject: subject, Pre: figures, Heading: subject, Paras: []para{say(figures)}, Extra: figures, Button: openIt, Do: openIt}
 }
 
+// assignedLetter says that somebody assigned work to the reader (#3756): which
+// item and where, or how many.
+func assignedLetter(n notification.Notification, f facts) letter {
+	p, a := n.Payload, n.Payload.Assigned
+	if a == nil {
+		a = &notification.AssignedWork{}
+	}
+	where := a.Project
+	if len(a.Projects) > 1 {
+		where = count(len(a.Projects), "project")
+	}
+	l := letter{Person: p.Actor, Button: "View work item", Do: openIt}
+	var what string
+	if len(a.Items) > 1 {
+		what = count(len(a.Items), "work item")
+		l.Subject, l.Heading, l.Button = f.who(p.Actor)+" assigned "+what+" to you", capital(what)+" assigned to you", "View work items"
+		l.Extra = "In " + where
+	} else {
+		what = firstOf(a.Reference, "a work item")
+		l.Subject, l.Heading = f.who(p.Actor)+" assigned "+titled(p.ItemTitle, subjectName)+" to you", p.ItemTitle
+		l.Extra = a.Reference + " in " + where
+	}
+	l.Pre = l.Extra
+	l.Paras = []para{say(f.full(p.Actor)+" assigned "+what+" in ", bold(where), " to you.")}
+	return l
+}
+
 // budgetOf is what the budget is of, beginning a sentence.
 func budgetOf(p notification.Payload, b *notification.BudgetMark) string {
 	if b.Reference != "" {

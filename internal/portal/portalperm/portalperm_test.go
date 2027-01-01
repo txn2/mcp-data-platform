@@ -28,6 +28,10 @@ func TestRefusedNamesTheAreaAPersonaLacks(t *testing.T) {
 		{http.MethodGet, "/api/v1/apis/billing/operations", AreaAPIs},
 		{http.MethodGet, "/api/v1/portal/threads", AreaFeedback},
 		{http.MethodGet, "/api/v1/portal/feedback/activity", AreaFeedback},
+		{http.MethodGet, "/api/v1/portal/projects/prj_1/topics/list", AreaFeedback},
+		{http.MethodPost, "/api/v1/portal/projects/prj_1/topics", AreaFeedback},
+		{http.MethodDelete, "/api/v1/portal/projects/prj_1/topics/th1", AreaFeedback},
+		{http.MethodGet, "/api/v1/portal/projects/prj_1/header", ""},
 		{http.MethodGet, "/api/v1/portal/activity/overview", ""},
 		{http.MethodGet, "/api/v1/portal/assets/a1/signoff", AreaFeedback},
 		{http.MethodGet, "/api/v1/portal/prompts", AreaPrompts},
@@ -128,6 +132,8 @@ func TestRefusedHoldsAnExternalPersonaToItsRoutes(t *testing.T) {
 		"/api/v1/portal/waiting",
 		// #3710: refused by the route itself, as a request that does not exist.
 		"/api/v1/portal/waiting/approval/apr_1/holder",
+		// #3598: their notifications by time.
+		"/api/v1/portal/my-timeline/lines",
 	} {
 		assert.Empty(t, Refused(ext, http.MethodGet, path), path)
 	}

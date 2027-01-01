@@ -47,7 +47,7 @@ func (c *Config) mailServer(ctx context.Context) (string, error) {
 // About is the item a message is about.
 type About struct {
 	// Kind is asset, collection, prompt, resource, site, knowledge_page,
-	// thread, automation, connection or approval.
+	// project, thread, automation, connection or approval.
 	Kind string `json:"kind" example:"asset"`
 	ID   string `json:"id" example:"as_5QYV0K3MZ1"`
 	Name string `json:"name" example:"Returns by reason"`
@@ -112,12 +112,14 @@ var aboutSQL = map[string]string{
 		WHERE kind || '/' || name = $1`,
 	kindRun: `SELECT 'automation', s.id, s.name, TRUE FROM script_runs r JOIN scripts s ON s.id = r.script_id WHERE r.id = $1`,
 	kindThread: `SELECT CASE WHEN t.asset_id IS NOT NULL THEN 'asset' WHEN t.collection_id IS NOT NULL THEN 'collection'
-			WHEN t.prompt_id IS NOT NULL THEN 'prompt' WHEN t.knowledge_page_id IS NOT NULL THEN 'knowledge_page' ELSE 'thread' END,
-			COALESCE(t.asset_id, t.collection_id, t.prompt_id::text, t.knowledge_page_id, t.id),
-			COALESCE(a.name, c.name, p.name, k.title, t.title),
+			WHEN t.prompt_id IS NOT NULL THEN 'prompt' WHEN t.knowledge_page_id IS NOT NULL THEN 'knowledge_page'
+			WHEN t.project_id IS NOT NULL THEN 'project' ELSE 'thread' END,
+			COALESCE(t.asset_id, t.collection_id, t.prompt_id::text, t.knowledge_page_id, t.project_id, t.id),
+			COALESCE(a.name, c.name, p.name, k.title, j.name, t.title),
 			t.deleted_at IS NULL AND a.deleted_at IS NULL AND c.deleted_at IS NULL AND k.deleted_at IS NULL
 		FROM portal_threads t LEFT JOIN portal_assets a ON a.id = t.asset_id LEFT JOIN portal_collections c ON c.id = t.collection_id
 			LEFT JOIN prompts p ON p.id = t.prompt_id LEFT JOIN portal_knowledge_pages k ON k.id = t.knowledge_page_id
+			LEFT JOIN projects j ON j.id = t.project_id
 		WHERE t.id = $1`,
 }
 

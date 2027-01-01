@@ -4,9 +4,11 @@
 // where it stands. It holds the rules: everyone signed in reads an
 // application; its owner and administrators edit it; a part is added by
 // someone who owns that part (a webhook source, which only administrators
-// manage, by an administrator); and only administrators release and roll
-// back, because a release changes the code behind a public endpoint and runs
-// migrations on the target database.
+// manage, by an administrator). A release changes the code behind a public
+// endpoint and runs migrations on the target database, so releasing,
+// promoting and rolling back are for administrators, but for the first
+// environment of an application that has two or more: its owner releases into
+// that one and rolls it back (#3753, application.MayChange).
 package appsvc
 
 import (
@@ -22,6 +24,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appcandidates"
 	"github.com/txn2/mcp-data-platform/internal/application/appdiagram"
+	"github.com/txn2/mcp-data-platform/internal/application/appgate"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/applisting"
 	"github.com/txn2/mcp-data-platform/internal/application/appoutbox"
@@ -58,6 +61,8 @@ type Schema interface {
 	ApplyIn(ctx context.Context, at appschema.Target, actor string, upTo int) (*appschema.Applied, error)
 	RollbackIn(ctx context.Context, at appschema.Target, actor string, back appschema.Back) (*appschema.Reverted, error)
 	Baseline(ctx context.Context, at appschema.Target, actor string, upTo int) error
+	// Digest names the text of the source's migrations through version upTo.
+	Digest(ctx context.Context, at appschema.Target, upTo int) (string, error)
 }
 
 // Service is the application operations.
@@ -144,6 +149,9 @@ type Sites interface {
 	StepRelease(ctx context.Context, site, environment string) (int, error)
 	ReleaseExists(ctx context.Context, site string, number int) bool
 	ApplyPin(ctx context.Context, actorEmail, site, environment string, number int) error
+	// MayPin refuses a move of a site's environment to a release that the
+	// actor, not an administrator, could not make on the site itself (#3753).
+	MayPin(ctx context.Context, actor application.Actor, site, environment string, number int) error
 	// SiteEnvironments is every environment of every site (#2613).
 	SiteEnvironments(ctx context.Context) ([]application.SiteEnvironment, error)
 }
@@ -160,11 +168,6 @@ const (
 func refused(format string, args ...any) error {
 	return &RefusedError{Msg: fmt.Sprintf(format, args...)}
 }
-
-// errNeedsAdmin is the refusal of a release or rollback by someone who is not
-// an administrator.
-var errNeedsAdmin = fmt.Errorf("releasing and rolling back an application is for administrators, since a release "+
-	"changes what its endpoints run and applies its migrations: %w", application.ErrNotAllowed)
 
 // Find reads an application by id or name.
 func (s *Service) Find(ctx context.Context, ref string) (*application.Application, error) {
@@ -379,9 +382,10 @@ func (s *Service) mayAddSite(ctx context.Context, actor application.Actor, id st
 }
 
 // applySitePins points each site part's environment at the release pins
-// hold. An application release or rollback is an administrator's, so it
-// stands in for the environment's own approval. again is how a person points a
-// site that failed at its release.
+// hold. An administrator's release or rollback, or one an administrator
+// approved, stands in for the environment's own approval; an owner's was
+// checked by mayPin. again is how a person points a site that failed at its
+// release.
 func (s *Service) applySitePins(ctx context.Context, actor application.Actor, pins []application.Pin, again string) error {
 	for _, p := range pins {
 		if p.Kind != application.KindSite || s.Sites == nil {
@@ -715,17 +719,12 @@ func (s *Service) ReleaseAs(ctx context.Context, actor application.Actor, ref, n
 // makeRelease is ReleaseAs with the site parts it moves and the contract it
 // declares (#2679).
 func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref string, o ReleaseOptions) (*application.Release, error) {
-	if !actor.Admin {
-		return nil, errNeedsAdmin
-	}
 	if n := utf8.RuneCountInString(o.Note); n > application.MaxNote {
 		return nil, refused("the note has %d characters; at most %d are kept", n, application.MaxNote)
 	}
-	a, err := s.Find(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	ctx, done, err := s.held(ctx, &a)
+	o.mayForce = actor.Admin
+	var a *application.Application
+	ctx, done, err := s.heldFor(ctx, ref, &a, mayRelease(actor, o))
 	if err != nil {
 		return nil, err
 	}
@@ -774,14 +773,18 @@ func (s *Service) makeRelease(ctx context.Context, actor application.Actor, ref 
 	return recorded, nil
 }
 
-// releaseGate asks for a person where only people release: they decide this
-// release, its number and the versions it pins, so a save after they were
-// asked is not released on their word.
+// releaseGate refuses a release that moves a site its actor may not move, and
+// asks for a person where only people release: they decide this release, its
+// number and the versions it pins, so a save after they were asked is not
+// released on their word.
 func (s *Service) releaseGate(ctx context.Context, actor application.Actor, a *application.Application, pins []application.Pin) (decidedBy string, err error) {
 	if len(a.Environments) == 0 {
 		return "", nil
 	}
-	return s.gate(ctx, actor, a, &a.Environments[0], Move{Action: MoveRelease, Detail: pinsDetail(pins)})
+	if err := s.mayPin(ctx, actor, application.PinsCalling(a, pins, a.Environments[0].Name)); err != nil {
+		return "", fmt.Errorf("nothing was released: %w", err)
+	}
+	return s.gate().Pass(ctx, actor, a, &a.Environments[0], Move{Action: MoveRelease, Detail: appgate.PinsDetail(pins)})
 }
 
 // afterRecord finishes a recorded release: the contract it declared becomes
@@ -814,7 +817,7 @@ func (s *Service) releaseSchema(ctx context.Context, actor application.Actor, a 
 	if len(a.Environments) > 0 {
 		land = &a.Environments[0]
 	}
-	applied, err := s.applyToEnvironment(ctx, actor, a, land, appschema.AllVersions)
+	applied, err := s.applyToEnvironment(ctx, appgate.Leave{Actor: actor}, a, land, appschema.AllVersions)
 	if err != nil {
 		return fmt.Errorf("nothing was released: %w", err)
 	}
@@ -850,7 +853,7 @@ func (s *Service) rollbackLast(ctx context.Context, actor application.Actor, a *
 	if err != nil {
 		return nil, err
 	}
-	if err := s.pinsReadable(ctx, target.Pins); err != nil {
+	if err := s.pinsReadable(ctx, "rolled back", target.Pins); err != nil {
 		return nil, err
 	}
 	rel := application.Release{
@@ -882,11 +885,12 @@ func (s *Service) rollbackLast(ctx context.Context, actor application.Actor, a *
 	return recorded, nil
 }
 
-// pinsReadable refuses pins whose version can no longer be read.
-func (s *Service) pinsReadable(ctx context.Context, pins []application.Pin) error {
+// pinsReadable refuses pins whose version can no longer be read, for a move
+// that would have been done to them.
+func (s *Service) pinsReadable(ctx context.Context, done string, pins []application.Pin) error {
 	for _, p := range pins {
 		if !s.readable(ctx, p) {
-			return refused("nothing was rolled back: %s %s version %d cannot be read", p.Kind, p.PartID, p.Version)
+			return refused("nothing was %s: %s %s version %d cannot be read", done, p.Kind, p.PartID, p.Version)
 		}
 	}
 	return nil

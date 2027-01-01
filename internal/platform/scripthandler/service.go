@@ -93,8 +93,10 @@ type Caller struct {
 	// administrator approves runs with.
 	Persona string
 	Roles   []string
-	// Agent is true when an agent acts for the caller.
+	// Agent is true when an agent acts for the caller, and Run when an
+	// automation does.
 	Agent bool
+	Run   bool
 }
 
 // Service carries out every handler operation, for every surface.
@@ -224,10 +226,13 @@ type SetRequest struct {
 	Unapproved bool
 }
 
+// actsOn reports whether c is the script's owner or an administrator.
+func actsOn(sc *script.Script, c Caller) bool { return c.Admin || sc.OwnedBy(c.Email) }
+
 // mayAct refuses a caller who is neither the script's owner nor an
 // administrator: a script's handlers are its owner's.
 func mayAct(sc *script.Script, c Caller) error {
-	if c.Admin || sc.OwnedBy(c.Email) {
+	if actsOn(sc, c) {
 		return nil
 	}
 	return fmt.Errorf("the script %s is not yours: its owner or an administrator acts on its handlers: %w", sc.Name, ErrNotAllowed)
@@ -581,32 +586,41 @@ type Offer struct {
 
 // Offers is every kind as adding a handler to sc offers it to the caller. An
 // integration is not offered: its script is chosen where the operation is.
-func (s *Service) Offers(sc *script.Script, c Caller) []Offer {
+func (s *Service) Offers(ctx context.Context, sc *script.Script, c Caller) ([]Offer, error) {
 	out := make([]Offer, 0, len(kinds))
 	for _, k := range kinds {
 		if k.Name == KindIntegration {
 			continue
 		}
-		reason := s.offerRefusal(sc, c, k.Name)
+		reason, err := s.offerRefusal(ctx, sc, c, k.Name)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, Offer{Kind: k.Name, Allowed: reason == "", Reason: reason, Contract: k.Contract})
 	}
-	return out
+	return out, nil
 }
 
 // offerRefusal is why the caller may not add a handler of kind to sc, ""
 // when they may.
-func (s *Service) offerRefusal(sc *script.Script, c Caller, kind string) string {
+func (s *Service) offerRefusal(ctx context.Context, sc *script.Script, c Caller, kind string) (string, error) {
 	switch {
-	case mayAct(sc, c) != nil:
-		return "Only the script's owner or an administrator adds its handlers."
+	case !actsOn(sc, c):
+		return "Only the script's owner or an administrator adds its handlers.", nil
 	case sc.Library:
-		return "A library is loaded by other scripts and never runs."
+		return "A library is loaded by other scripts and never runs.", nil
 	case callhandler.IsKind(kind):
-		return s.callOffer(c, kind)
-	case kind == KindEndpoint && s.Endpoints == nil:
-		return "This deployment cannot bind scripts to endpoints."
-	case kind == KindEndpoint && !c.Admin && !sc.IsForm:
-		return "An administrator adds an endpoint to a script that is not a form."
+		return s.callOffer(c, kind), nil
+	case kind == KindEndpoint:
+		return s.endpointOffer(ctx, sc, c)
+	}
+	return s.notDeployed(kind), nil
+}
+
+// notDeployed is what this deployment lacks for a handler of kind, "" for
+// nothing.
+func (s *Service) notDeployed(kind string) string {
+	switch {
 	case kind == KindWebhook && s.Sources == nil:
 		return "This deployment has no webhook sources."
 	case kind == KindData && s.Data == nil:
@@ -615,6 +629,21 @@ func (s *Service) offerRefusal(sc *script.Script, c Caller, kind string) string 
 		return "This deployment has no projects."
 	}
 	return ""
+}
+
+// endpointOffer is offerRefusal for an endpoint.
+func (s *Service) endpointOffer(ctx context.Context, sc *script.Script, c Caller) (string, error) {
+	switch {
+	case s.Endpoints == nil:
+		return "This deployment cannot bind scripts to endpoints.", nil
+	case c.Admin || sc.IsForm:
+		return "", nil
+	}
+	refusal, err := s.Endpoints.Unbindable(ctx, sc.ID, c.Email, c.Run)
+	if err != nil || refusal == "" {
+		return "", err
+	}
+	return "An administrator adds an endpoint to a script that is not a form. " + refusal + ".", nil
 }
 
 // callOffer is offerRefusal for a tool-call kind.

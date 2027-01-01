@@ -88,6 +88,8 @@ var (
 	dropRE   = regexp.MustCompile(`^DROP DATABASE IF EXISTS (\S+)`)
 )
 
+func (s *serverSession) Each(ctx context.Context, sql string) error { return s.Script(ctx, sql) }
+
 func (s *serverSession) Script(_ context.Context, sql string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

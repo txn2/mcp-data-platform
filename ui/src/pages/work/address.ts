@@ -31,11 +31,12 @@ export const GROUPINGS: { value: Grouping; label: string; parts?: WorkPart[] }[]
 const GROUPED_AT_FIRST: Record<WorkPart, Grouping> = { "my-work": "due", summary: "none", "all-work": "person", "my-entries": "none", reports: "none" };
 
 /** The due dates a list can be narrowed to, each with the values of the filter it stands for. */
-export const DUES: { value: string; label: string; is: string[] }[] = [
+export const DUES: { value: string; label: string; is: string[]; /** An address asks for it, and the filter does not offer it. */ linked?: boolean }[] = [
   { value: "late", label: "Overdue", is: ["late"] },
   { value: "now", label: "Overdue or due today", is: ["late", "today"] },
   { value: "7d", label: "Next 7 days", is: ["7d"] },
   { value: "none", label: "No due date", is: ["none"] },
+  { value: "undated", label: "No dates", is: ["undated"], linked: true },
 ];
 
 export const PERIODS = [7, 14, 30, 90];
@@ -92,6 +93,10 @@ export function toLook({ part, list, group, days, by }: WorkLook): string {
   const filters = sameSet(state, OPEN_STATES) ? { ...list.filters, state: [] } : list.filters;
   return writeTerms(`/work${toAddress({ ...list, filters }, own.toString())}#${part}`);
 }
+
+/** The open work of these projects that has no dates (#3594). */
+export const toUndated = (projects: string[]): string =>
+  toLook({ part: "all-work", list: { ...EMPTY_LIST, filters: { project: projects, due: ["undated"] } }, group: "project", days: PERIOD, by: "person" });
 
 /** Another part starts without filters. The days stay as they were chosen. */
 export const openPart = (look: WorkLook, part: WorkPart): WorkLook => ({ ...look, part, list: EMPTY_LIST, group: GROUPED_AT_FIRST[part] });

@@ -62,18 +62,18 @@ func locate(rows ...[3]string) *sqlmock.Rows {
 
 func epics(status string, perpetual bool, open int) *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
-		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
+		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "start", "due",
 		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 	}).
-		AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Survey", "", 1, perpetual, "", "ato_epic_"+status, "", "", "d", at, at, open, open, 0, 0, 0, 0)
+		AddRow("kp_e", "prj_1", "Acme website", "WEB", 1, "Survey", "", 1, perpetual, "", "ato_epic_"+status, "", "", "", "d", at, at, open, open, 0, 0, 0, 0)
 }
 
 func items() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank", "archived_at", "archived_by",
 	}).
-		AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Survey", "A", "", 1, "d", at, at, "ato_work_todo", at, "", "", "", "", "", 4.0, nil, "")
+		AddRow("kp_a", "prj_1", "Acme website", "WEB", 4, "kp_e", 1, "Survey", "A", "", 1, "d", at, at, "ato_work_todo", at, "", "", "", "", "", "", 4.0, nil, "")
 }
 
 // TestWorkRoutesAnswerAHiddenProjectAsMissing: to someone on no team every

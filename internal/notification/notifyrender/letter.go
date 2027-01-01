@@ -166,6 +166,7 @@ const (
 	quoteLength  = 240
 	lineName     = 50
 	preLength    = 140
+	alertTitle   = 100
 )
 
 // cut shortens text to limit characters at the last space before it, and

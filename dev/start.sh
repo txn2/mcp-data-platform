@@ -607,10 +607,11 @@ wait_ready Keycloak acme-dev-keycloak probe_ok http://localhost:9090/realms/mcp-
   || fail "Keycloak did not become ready"
 ok "Keycloak ready on :9090 (realm mcp-platform, ${WAITED}s)"
 
-# The realm registers the portal's callback at :8080 (dev/keycloak-realm.json),
+# The realm registers each client's callback at :8080 (dev/keycloak-realm.json),
 # so a relocated stack's sign-in would be refused as an invalid redirect_uri.
-# Add the address this stack advertises to the portal client, through the
-# admin API, since the realm file is imported only on a fresh volume.
+# Add the address this stack advertises to the portal client and to the two that
+# connections sign in with, through the admin API, since the realm file is
+# imported only on a fresh volume.
 if [ "$DEV_OFFSET" != 0 ]; then
   KC_ORIGIN="http://localhost:$DEV_PUBLIC_API_PORT"
   # The token response is captured first and parsed from the variable: a curl
@@ -622,23 +623,28 @@ if [ "$DEV_OFFSET" != 0 ]; then
     | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])') \
     || fail "Keycloak's admin token response had no access_token"
   KC_CLIENTS="http://localhost:9090/admin/realms/mcp-platform/clients"
-  KC_CLIENT=$(curl -sf -H "Authorization: Bearer $KC_ADMIN_TOKEN" "$KC_CLIENTS?clientId=mcp-data-platform-portal") \
-    || fail "Could not read the portal client from Keycloak"
-  KC_UPDATE=$(printf '%s' "$KC_CLIENT" | KC_ORIGIN="$KC_ORIGIN" python3 -c '
+  for KC_NAME in mcp-data-platform-portal oauth-mcp-dev oauth-api-dev; do
+    KC_CALLBACK=/api/v1/admin/oauth/callback
+    [ "$KC_NAME" = mcp-data-platform-portal ] && KC_CALLBACK=/portal/auth/callback
+    KC_CLIENT=$(curl -sf -H "Authorization: Bearer $KC_ADMIN_TOKEN" "$KC_CLIENTS?clientId=$KC_NAME") \
+      || fail "Could not read the client $KC_NAME from Keycloak"
+    KC_UPDATE=$(printf '%s' "$KC_CLIENT" | KC_ORIGIN="$KC_ORIGIN" KC_CALLBACK="$KC_CALLBACK" python3 -c '
 import json, os, sys
 c = json.load(sys.stdin)[0]
 origin = os.environ["KC_ORIGIN"]
-for key, value in (("redirectUris", origin + "/portal/auth/callback"), ("webOrigins", origin)):
-    if value not in c[key]:
+for key, value in (("redirectUris", origin + os.environ["KC_CALLBACK"]), ("webOrigins", origin)):
+    if value not in c.setdefault(key, []):
         c[key].append(value)
-logout = c.setdefault("attributes", {}).get("post.logout.redirect.uris", "").split("##")
-if origin + "/portal/" not in logout:
-    c["attributes"]["post.logout.redirect.uris"] = "##".join([u for u in logout if u] + [origin + "/portal/"])
+if c["clientId"] == "mcp-data-platform-portal":
+    logout = c.setdefault("attributes", {}).get("post.logout.redirect.uris", "").split("##")
+    if origin + "/portal/" not in logout:
+        c["attributes"]["post.logout.redirect.uris"] = "##".join([u for u in logout if u] + [origin + "/portal/"])
 print(json.dumps(c))')
-  curl -sf -X PUT -H "Authorization: Bearer $KC_ADMIN_TOKEN" -H "Content-Type: application/json" \
-    -d "$KC_UPDATE" "$KC_CLIENTS/$(printf '%s' "$KC_UPDATE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" \
-    || fail "Could not register $KC_ORIGIN with Keycloak's portal client"
-  ok "Keycloak portal client accepts $KC_ORIGIN (relocated stack)"
+    curl -sf -X PUT -H "Authorization: Bearer $KC_ADMIN_TOKEN" -H "Content-Type: application/json" \
+      -d "$KC_UPDATE" "$KC_CLIENTS/$(printf '%s' "$KC_UPDATE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')" \
+      || fail "Could not register $KC_ORIGIN with Keycloak's client $KC_NAME"
+  done
+  ok "Keycloak's clients accept $KC_ORIGIN (relocated stack)"
 fi
 
 # Wait for the postgres connection kind's target database (#2400).

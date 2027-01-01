@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { followRequests } from "../idle";
 
 // Home on the real server (#3650 to #3653). test/acceptance/issue_3650_test.go
 // and the three after it run each case and check what is stored.
@@ -160,6 +161,7 @@ test("a widget hidden while empty appears by itself", async ({ page }) => {
 
 test("every widget can be added and kept", async ({ page }) => {
   const offered = env("HOME_WIDGETS").split("|");
+  const requestsEnded = followRequests(page);
   await openHome(page);
   await button(page, "Edit").click();
   const asked: string[] = [];
@@ -168,7 +170,7 @@ test("every widget can be added and kept", async ({ page }) => {
   const window = page.getByRole("dialog", { name: "Add widget" });
   await expect(window.getByRole("button", { name: /^Add / })).toHaveCount(offered.length);
   await expect(window.getByText(/^Preview of/)).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  await requestsEnded();
   expect(new Set(asked).size).toBeLessThanOrEqual(2);
   for (const name of offered) await window.getByRole("button", { name: `Add ${name}`, exact: true }).press("Enter");
   await window.getByRole("button", { name: "Close", exact: true }).press("Enter");
@@ -182,6 +184,6 @@ test("every widget can be added and kept", async ({ page }) => {
     const shown = widget(page, name).last();
     if (await shown.isVisible()) await shown.scrollIntoViewIfNeeded(); // One that is empty may be hidden.
   }
-  await page.waitForLoadState("networkidle");
+  await requestsEnded();
   await expect(page.locator("[data-widget]").getByRole("button", { name: "Try again" })).toHaveCount(0);
 });

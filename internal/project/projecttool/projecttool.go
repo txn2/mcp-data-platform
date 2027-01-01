@@ -293,6 +293,7 @@ func (in *Input) via() viaportal.Args {
 	return viaportal.Args{
 		Given: in.Given, Project: in.Project, Ref: in.Ref, Page: in.Page, Body: in.Body, Attachments: in.Attachments, BaseVersion: in.BaseVersion,
 		Open: in.Open, Limit: in.Limit, Offset: in.Offset, Entry: in.Entry, Log: in.Log, Kind: in.Kind, Parent: in.Parent, Before: in.Before,
+		Name: in.Name, Note: in.Note,
 	}
 }
 
@@ -319,6 +320,8 @@ type projectView struct {
 	Secrets *projectsecret.View `json:"secrets,omitempty"`
 	// ResourcesFolder is where the project's files go (#3567).
 	ResourcesFolder *Folder `json:"resources_folder,omitempty"`
+	// Dates is the coming ones (#3592).
+	Dates *viaportal.Coming `json:"dates,omitempty"`
 }
 
 // get is a project with what its work uses and the secrets that relate to it,
@@ -330,6 +333,9 @@ func (t *Tool) get(ctx context.Context, a project.Actor, id string) (any, error)
 	}
 	t.withPortalURLs(id, v)
 	out := projectView{View: v}
+	if t.Via != nil {
+		out.Dates = t.Via.ComingDates(ctx, id)
+	}
 	if err := t.addFolder(ctx, &out); err != nil {
 		return nil, err
 	}

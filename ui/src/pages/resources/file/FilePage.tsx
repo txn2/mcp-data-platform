@@ -18,6 +18,7 @@ import { DownloadStatus } from "@/components/download/DownloadStatus";
 import { saveDownload, useDownload } from "@/components/download/useDownload";
 import { Button } from "@/components/ui/button";
 import { Loading, NotLoaded, Say } from "@/components/ui/say";
+import { withSession } from "@/lib/desktopApp";
 import { useNamedPage } from "@/lib/goBack";
 import { toast } from "@/lib/toast";
 import type { PageProps } from "@/pages/assets/parts/AssetsFrame";
@@ -91,7 +92,7 @@ function useGet(thing: FileThing, url: string) {
   const { file } = thing;
   const name = file.original_filename || file.filename;
   const download = useDownload();
-  return { download, get: () => void download.run(name, saveDownload((signal) => fetch(url, { signal, credentials: "include", headers: authHeaders() }), name)) };
+  return { download, get: () => void download.run(name, saveDownload((signal) => withSession(() => fetch(url, { signal, credentials: "include", headers: authHeaders() })), name)) };
 }
 
 function Shown({ thing, currentPath, onNavigate, onGone }: PageProps & { thing: FileThing; onGone: () => void }) {

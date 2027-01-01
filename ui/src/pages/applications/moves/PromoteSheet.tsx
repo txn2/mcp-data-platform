@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useEnvironmentFacts } from "@/api/applications/environments";
 import type { Job } from "@/api/applications/jobs";
 import { startPromotion, useMovePreview, type Move } from "@/api/applications/moves";
 import type { NamedMigration } from "@/api/applications/types";
@@ -9,38 +10,20 @@ import type { JobResult } from "@/components/ui/job";
 import { Note } from "@/components/ui/say";
 import type { JobEnd } from "@/lib/jobFollow";
 import { plural } from "@/lib/values";
-import { migrationsAt, type AppPage } from "../page/asks";
+import { asksToPromote, migrationsAt, type AppPage } from "../page/asks";
 import { refusalIn, useWork, type Work } from "../work/work";
 import { NotYet, WorkSheet } from "../work/WorkSheet";
 import { sentence } from "../words";
-import { ChangeList, migrationLines, moveLines } from "./Changes";
+import { AskToPromote } from "./AskToPromote";
 import { appliedBy, failedMove, sayApplied, siteWasLeft, stepsOf, useKeptWhile, useMadeBy, usually } from "./MoveWork";
+import { PromotionChanges } from "./PromotionChanges";
 
 interface Props extends AppPage {
   /** The environment whose release goes on to the next one. */
   from: string;
+  /** The release that is meant. Without it, the owner's approved one comes first. */
+  release?: number;
   onClose: () => void;
-}
-
-/** What a promotion changes, and what it leaves alone. */
-export function PromotionChanges({ move }: { move: Move }) {
-  const { environment: to, migrations, same, release, running } = move;
-  const apply = migrations.apply ?? [];
-  return (
-    <>
-      {same
-        ? <p>{running === release ? `${to} runs release ${release} already. Promoting it again updates the sites of that release that were not updated.` : `Release ${release} has the same automations, sites and migrations. Only the release number changes.`}</p>
-        : (
-          <section aria-label="What changes" className="grid grid-cols-[minmax(0,1fr)] gap-1">
-            <p><b>What changes in {to}</b></p>
-            <ChangeList label={`What changes in ${to}`} lines={[...migrationLines(apply, `will be applied to ${migrations.schema}`), ...moveLines(move)]} />
-          </section>
-        )}
-      {(migrations.shared_with?.length ?? 0) > 0 && apply.length > 0 && <Note tone="warn" title={`The migrations also change the tables of ${migrations.shared_with!.join(" and ")}.`}>{to} shares its tables with it.</Note>}
-      {apply.length > 0 && <p>A migration changes the tables in use. Rolling back to an earlier release reverses it only where that is possible, and data in new columns is lost.</p>}
-      <p className="text-muted-foreground">No data is copied. {to} keeps its variables and its data.</p>
-    </>
-  );
 }
 
 function After({ job, move, page, onAgain, onClose }: { job: Job; move: Move; page: AppPage; onAgain: () => void; onClose: () => void }) {
@@ -52,7 +35,7 @@ function After({ job, move, page, onAgain, onClose }: { job: Job; move: Move; pa
       {migrations && <Button type="button" onClick={() => page.go(migrations)}>Open the migrations</Button>}
       {job.status === "failed" && !failed && <Button type="button" onClick={onAgain}>Try again</Button>}
       <Button type="button" variant={done ? "default" : "outline"} onClick={onClose}>Close</Button>
-      {done && move.running > 0 && <Button type="button" variant="outline" onClick={() => page.ask({ is: "rollback", environment: move.environment, to: move.running })}>Roll back to release {move.running}…</Button>}
+      {done && page.admin && move.running > 0 && <Button type="button" variant="outline" onClick={() => page.ask({ is: "rollback", environment: move.environment, to: move.running })}>Roll back to release {move.running}…</Button>}
     </>
   );
 }
@@ -84,12 +67,12 @@ function sayEnd(job: Job, from: string, to: string, move: Move | undefined, open
 }
 
 /** What the question is about, the work, and the newer release that stopped it. */
-function usePromotion({ id, detail, ask, from }: Props) {
+function usePromotion({ id, detail, ask, from, approved }: Props & Approved) {
   const list = detail.application.environments;
   const to = list[list.findIndex((e) => e.name === from) + 1]?.name ?? "";
   const [ended, setEnded] = useState<{ id: string; applied: NamedMigration[] }>({ id: "", applied: [] });
-  const { data, isError, refetch } = useMovePreview(id, from, "promote", { after: ended.id, on: to !== "" });
-  const work: Work = useWork((job) => sayEnd(job, from, to, move, () => ask({ is: "promote", from })), (job) => setEnded({ id: job.id, applied: appliedBy(job, move?.migrations.apply) }));
+  const { data, isError, refetch } = useMovePreview(id, from, "promote", { release: approved, after: ended.id, on: to !== "" });
+  const work: Work = useWork((job) => sayEnd(job, from, to, move, () => ask({ is: "promote", from, release: approved })), (job) => setEnded({ id: job.id, applied: appliedBy(job, move?.migrations.apply) }));
   const newer = newerVersion(work.job?.answer);
   const move: Move | undefined = useKeptWhile(data, work.job !== undefined && !newer);
   // After a newer release the question is asked again, once it is read what that one changes.
@@ -97,8 +80,19 @@ function usePromotion({ id, detail, ask, from }: Props) {
   return { to, move: read ? move : undefined, newer, applied: ended.applied, work: newer ? { ...work, job: undefined } : work, failed: isError, retry: () => void refetch() };
 }
 
-/** Moves the release of one environment to the next one (#3370). */
+/** Moves the release of one environment to the next one (#3370). The owner asks for it first (#3753). */
 export function PromoteSheet(props: Props) {
+  const { data } = useEnvironmentFacts(props.id);
+  const [next] = useState(() => data?.find((e) => e.before === props.from));
+  if (!next || !asksToPromote(props, next.name)) return <Promotion {...props} />;
+  const approved = next.approved?.release;
+  return approved && approved === (props.release ?? approved) ? <Promotion {...props} approved={approved} /> : <AskToPromote {...props} />;
+}
+
+/** The release an administrator approved for the owner. `from` can run a newer one. */
+interface Approved { approved?: number }
+
+function Promotion(props: Props & Approved) {
   const { from, onClose, ...page } = props;
   const { to, move, newer, applied, work, failed, retry } = usePromotion(props);
   if (!move) return <NotYet title={`Promote to ${to}`} what={`What would change in ${to}`} still="Nothing was promoted." failed={failed} onRetry={retry} onClose={onClose} />;

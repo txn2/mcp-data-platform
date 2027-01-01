@@ -36,12 +36,15 @@ const (
 	GroupRemoved = "attribute_group_removed"
 	AttributeSet = "attribute_changed"
 	// A project's epics and work items (#3259). From and To hold a state, an
-	// assignee's or owner's address, a due date or an epic's page id: never a
-	// title or text, which are read from the page when the entry is shown.
+	// assignee's or owner's address, a date, both as Dates has them (#3591), or
+	// an epic's page id: never a title or text, which are read from the page when
+	// the entry is shown.
 	WorkCreated  = "work_created"
 	WorkState    = "work_state"
 	WorkAssigned = "work_assigned"
+	WorkStart    = "work_start"
 	WorkDue      = "work_due"
+	WorkDates    = "work_dates"
 	WorkMoved    = "work_moved"
 	WorkArchived = "work_archived"
 	WorkRestored = "work_restored"
@@ -54,7 +57,9 @@ const (
 	EpicCreated   = "epic_created"
 	EpicStatus    = "epic_status"
 	EpicOwner     = "epic_owner"
+	EpicStart     = "epic_start"
 	EpicDue       = "epic_due"
+	EpicDates     = "epic_dates"
 	KeyChanged    = "key_changed"
 	// A page of the project that went under another, whose ids are From and To,
 	// was deleted, or came back (#3323).
@@ -75,6 +80,12 @@ const (
 	// "" for none.
 	LogClosed = "log_closed"
 	LogOpened = "log_opened"
+	// A date of the project (#3592). The subject is the date, and From and To
+	// its day or days before and after, as Days has them.
+	DateAdded    = "date_added"
+	DateChanged  = "date_changed"
+	DateRemoved  = "date_removed"
+	DateRestored = "date_restored"
 )
 
 // The subjects an event names besides a linked item, which is named by its own
@@ -89,7 +100,60 @@ const (
 	SubjectEpic      = "epic"
 	SubjectPage      = "project_page"
 	SubjectLogEntry  = "log_entry"
+	SubjectDate      = "date"
 )
+
+// betweenDates parts the two dates of a change of both.
+const betweenDates = "/"
+
+// Dates is a start and a due date as one value of a change of both, "" when an
+// item has neither.
+func Dates(start, due string) string {
+	if start == "" && due == "" {
+		return ""
+	}
+	return start + betweenDates + due
+}
+
+// SplitDates is the start and the due date a value of Dates holds.
+func SplitDates(both string) (start, due string) {
+	start, due, _ = strings.Cut(both, betweenDates)
+	return start, due
+}
+
+// DateActions is what the history calls a change of a start date, of a due date,
+// and of both in one change (#3591).
+type DateActions struct{ Start, Due, Both string }
+
+// OfWork and OfEpic are those of a work item and of an epic.
+var (
+	OfWork = DateActions{Start: WorkStart, Due: WorkDue, Both: WorkDates}
+	OfEpic = DateActions{Start: EpicStart, Due: EpicDue, Both: EpicDates}
+)
+
+// Said is e as the change of a start and a due date from was to now, each "" for
+// none: one entry, also when both changed. It is false when neither did.
+func (a DateActions) Said(e Event, was, now [2]string) (Event, bool) {
+	switch {
+	case now == was:
+		return e, false
+	case now[0] == was[0]:
+		e.Action, e.From, e.To = a.Due, was[1], now[1]
+	case now[1] == was[1]:
+		e.Action, e.From, e.To = a.Start, was[0], now[0]
+	default:
+		e.Action, e.From, e.To = a.Both, Dates(was[0], was[1]), Dates(now[0], now[1])
+	}
+	return e, true
+}
+
+// Days is a day, or the first and the last of several, as one value.
+func Days(first, last string) string {
+	if last == "" {
+		return first
+	}
+	return first + betweenDates + last
+}
 
 // Event is one change to a project.
 type Event struct {
@@ -149,7 +213,7 @@ var runsFor = map[string][]string{
 	WorkCreated: {OnCreated}, EpicCreated: {OnCreated},
 	WorkState: {OnState}, EpicStatus: {OnState},
 	WorkAssigned: {OnAssigned}, EpicOwner: {OnAssigned},
-	WorkDue: {OnDue}, EpicDue: {OnDue},
+	WorkDue: {OnDue}, EpicDue: {OnDue}, WorkDates: {OnDue}, EpicDates: {OnDue},
 	WorkMoved:    {OnMoved},
 	WorkArchived: {OnArchived}, WorkRestored: {OnArchived},
 	AttributeSet:  {OnAttribute},

@@ -20,8 +20,13 @@ export const endingOf = (name: string): string => /\.([a-z0-9]{1,8})$/i.exec(nam
 
 export const isPicture = (name: string): boolean => PICTURES.includes(endingOf(name));
 
-/** What a browser can draw. A photo in Apple's format is a picture it cannot. */
-export const canDraw = (name: string): boolean => isPicture(name) && !/^hei[cf]$/.test(endingOf(name));
+/** The types a browser can draw. A photo in Apple's format is a picture it cannot. */
+const DRAWN = /^image\/(jpe?g|png|webp|gif|svg\+xml|avif|bmp)\b/i;
+/** A type that says nothing about what the file is. */
+const UNSAID = /^(application|binary)\/octet-stream\b/i;
+
+/** What a browser can draw, by its type, and by the ending of its name where no type says it. */
+export const canDraw = (name: string, type = ""): boolean => (type && !UNSAID.test(type) ? DRAWN.test(type) : isPicture(name) && !/^hei[cf]$/.test(endingOf(name)));
 
 /** What a file is, in a word a person uses. */
 export function fileKind(name: string): { picture: FilePictureKind; word: string } {

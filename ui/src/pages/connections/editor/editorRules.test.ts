@@ -6,6 +6,7 @@ import { asText, isKept, lengthOf, secondsOf, secretAt, secretsNamed, textOf, wi
 import { elsewhere } from "./elsewhere";
 import { nameFrom, tidyName, wrongName } from "./names";
 import { askedAgain, sayRefusal } from "./refusal";
+import { wrongHeaderName } from "./kinds/HeaderFields";
 import { troubleOf } from "./trouble";
 import { probablyMeant } from "./unused";
 import { changedNames, tidied } from "./useDraft";
@@ -93,6 +94,23 @@ describe("a check that failed", () => {
   it("tells a wrong key from a missing right", () => {
     expect(troubleOf("api", { state: "refused", error: "401 Unauthorized" }).title).toMatch(/username, key or password was rejected/);
     expect(troubleOf("s3", { state: "refused", error: "403 AccessDenied" }).title).toMatch(/permission is missing/);
+  });
+
+  it.each([
+    ["InvalidAccessKeyId: The AWS Access Key Id you provided does not exist in our records.", /access key ID/], ["UnrecognizedClientException: The security token included in the request is invalid.", /does not know this access key ID/],
+    ["SignatureDoesNotMatch: The request signature we calculated does not match the signature you provided.", /secret access key does not match/],
+    ["SignatureDoesNotMatch: Credential should be scoped to a valid region, not 'us-east-1'.", /region is wrong/], ["AuthorizationHeaderMalformed: The authorization header is malformed; the region 'us-east-1' is wrong", /region is wrong/],
+    ["SignatureDoesNotMatch: Credential should be scoped to correct service: 'sqs'.", /service is wrong/], ["SignatureDoesNotMatch: Signature expired: 20260101T000000Z is now earlier than 20260101T001000Z", /clock/],
+  ])("says which setting AWS refused: %s", (error, title) => {
+    expect(troubleOf("api", { state: "refused", error }).title).toMatch(title);
+    expect(troubleOf("api", { state: "down", error }).title).toMatch(title);
+  });
+
+  it("leaves the headers that name an AWS operation to a connection that signs in to AWS", () => {
+    const wrong = (name: string) => wrongHeaderName(name, { way: "aws", config: {} });
+    for (const name of ["X-Amz-Target", "x-amz-invocation-type", "X-Tenant"]) expect(wrong(name), name).toBe("");
+    for (const name of ["X-Amz-Date", "x-amz-security-token", "Authorization"]) expect(wrong(name), name).toMatch(/set by the authentication method/);
+    expect(wrongHeaderName("X-Amz-Date", { way: "bearer", config: {} })).toBe("");
   });
 
   it("names the choice that Trino has for a certificate of its own", () => expect(troubleOf("trino", { state: "down", error: "x509: certificate signed by unknown authority" }).todo).toMatch(/TLS, no verification/));

@@ -177,7 +177,6 @@ func TestAnOngoingEpicCanBeAdded(t *testing.T) {
 	mock.ExpectExec("INSERT INTO item_attribute_groups").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), worksql.EpicStatus, "ato_epic_active", "ato_epic_active", "dana@example.com").WillReturnResult(ok())
 	mock.ExpectExec(qValue).WillReturnResult(ok())
-	mock.ExpectExec(qClear).WillReturnResult(ok())
 	mock.ExpectExec(qEvent).WithArgs(arr("prj_1", "prj_1"), arr("epic_created", "epic_owner"), sqlmock.AnyArg(), false, arr("epic", "epic"), sqlmock.AnyArg(),
 		arr("", ""), arr("active", "dana@example.com"), "{f,f}", sqlmock.AnyArg(), sqlmock.AnyArg(), arr("created", "assigned"), "", "").WillReturnResult(ok())
 	mock.ExpectCommit()

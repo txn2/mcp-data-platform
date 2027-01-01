@@ -209,6 +209,7 @@ internal/platform/personacfg	platform
 internal/platform/personfind	platform
 internal/platform/platformstate	platform
 internal/platform/portalcfg	platform
+internal/desktop/...	platform
 internal/platform/portalstore	platform
 internal/platform/promptindex	platform
 internal/platform/promptlayer/...	platform
@@ -366,6 +367,7 @@ internal/listcut	shared
 internal/listquery	shared
 internal/homelayout	shared
 internal/listviews	shared
+internal/live	shared
 internal/logsan	shared
 internal/mdwords	shared
 internal/mailtrust	shared

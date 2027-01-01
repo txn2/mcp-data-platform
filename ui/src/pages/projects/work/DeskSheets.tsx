@@ -69,28 +69,41 @@ export function EpicSheet({ epics, value, ...props }: FactProps<string> & { epic
   return <PickSheet {...props} label="Epic" source={epicSource(epics, { adding: true })} known={epics.map((e) => epicItem(e))} value={value} />;
 }
 
-export function DaySheet({ title, about, value, note, busy, failure, onSave, onClose }: FactProps<string> & {
-  value?: string;
+export interface Dates {
+  start: string;
+  due: string;
+}
+
+/** That something would start after it is due. */
+export const startAfter = (due: string) => (start: string) => (start && due && start > due ? `The start date is after the due date, ${sayDay(due)}.` : "");
+
+/** The start and the due date of an item or an epic, which move together in one change (#3591). */
+export function DaySheet({ title, about, value, ongoing = false, note, busy, failure, onSave, onClose }: FactProps<Dates> & {
+  value: Partial<Dates>;
+  /** An epic without an end: it has a start alone. */
+  ongoing?: boolean;
   /** What the day means for the rest, such as that it is after the epic. */
   note: (day: string) => string;
 }) {
-  const [day, setDay] = useState(value ?? "");
-  const said = day && note(day);
+  const { start: from = "", due: until = "" } = value;
+  const [start, setStart] = useState(from);
+  const [due, setDue] = useState(until);
+  const said = due && note(due);
   return (
     <Sheet
       open
       kind="small"
       title={title}
       about={about}
-      dirty={day !== (value ?? "")}
+      dirty={start !== from || due !== until}
       busy={busy}
       onClose={onClose}
-      onSubmit={() => onSave(day)}
+      onSubmit={() => onSave({ start, due })}
       failure={failed(failure)}
       footer={<SheetButtons busy={busy} onClose={onClose}>Save</SheetButtons>}
     >
-      <DateField label="Due date" value={day} onChange={setDay} />
-      <QuickDays onChoose={setDay} />
+      <DateField label="Start date" value={start} onChange={setStart} check={startAfter(due)} />
+      {!ongoing && <><DateField label="Due date" value={due} onChange={setDue} /><QuickDays onChoose={setDue} /></>}
       {said && <p role="status" className="text-warn">{said}</p>}
     </Sheet>
   );

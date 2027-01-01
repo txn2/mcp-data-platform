@@ -94,7 +94,11 @@ graph LR
    not access, as the portal's pages hold, #3100), so a person who lost access
    is told nothing; a message that was deleted makes nobody a participant. On a page of a
    project the people who follow it are told instead of these (#3596), and whether
-   a recipient still opens the page is asked again when the email is sent. Each row
+   a recipient still opens the page is asked again when the email is sent. A new
+   topic of a project (#3597) is told to those who chose to be told of every one,
+   the project's Leads unless they chose otherwise, and a reply in it to everyone
+   who wrote in it, each while they can open the project, asked again when the
+   email is sent. Each row
    names the message it is about, and deleting the message drops its rows not
    yet sent and removes its text from the rest (#2514). Anyone the comment @-mentioned is notified in the
    mention category instead, so one comment never sends the same person two
@@ -1022,8 +1026,9 @@ Each kind has its own choice: **At once** (one email per event, the default),
 | Kind | `categories` key | What it covers |
 |------|------------------|----------------|
 | Shares | `share` | An asset, collection, prompt, file or site shared with you. |
-| Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in; and comments on a project's page, epic or work item that you follow. |
+| Feedback | `comment` | Comments, status changes, validation requests and their answers on threads about what you own or is shared with you, and on threads you took part in; comments on a project's page, epic or work item that you follow; and new topics of a project and replies in the topics you take part in. |
 | Mentions | `mention` | Someone names you with an @-mention. |
+| Assigned to you | `assigned` | Someone, their agent or their automation, gave you a work item (#3756). See [Work given to a person](#work-given-to-a-person). |
 | Budgets and goals | `budget` | What is recorded on a project you lead, an epic you own or a work item assigned to you reached a percentage of its budget or goal (#3738). See [Budgets](projects.md#budgets). |
 | Approvals | `approval` | A request for you to decide (access to an item you own, an administrator's approval), the answer to yours (#2876), what a reviewer decided about an insight your assistant noted, and the approvals queue waiting past its threshold. |
 | Alerts | `alert` | The platform's alerts you are named on, directly or through a persona, that are none of the kinds here: storage, webhooks, application databases, API changes and platform feedback among them. |
@@ -1106,6 +1111,58 @@ message (#2743).
 
 Somebody without an account turns emails on again on the same page, from the last
 line of any email they still have.
+
+### Work given to a person
+
+Whoever becomes the assignee of a work item, when it is created or later, in the
+portal, through `manage_project` or by an automation, is told under **Assigned to
+you** with who gave it, the item and its project, and the notice opens the item
+(#3756). Nobody is told what they gave themselves, also through their own agent, and
+nobody is told who cannot open the project. The owner of an epic is not told.
+
+- One call that gives a person many items is one notice with their number. To take
+  all of a call it appears about two seconds after the last of them.
+- Before its email or desktop alert, each notice is judged again: it is not sent
+  when the item is no longer theirs, is archived or in Trash, or when they cannot
+  open the project any more. Somebody taken off the team does not see it in their
+  Inbox either.
+- Who gives an item back within 10 minutes of taking it from the same person tells
+  them nothing.
+- At most 30 notices an hour from one person to another are emailed. The rest are
+  in the Inbox.
+
+## Desktop alerts
+
+In Plexara Desktop the portal also alerts through the operating system while the app
+is open (#3752). **Settings > Desktop alerts** has a person's choices, which are the
+same on all of their computers:
+
+| Choice | `desktop/alerts` field | At the start |
+|---|---|---|
+| Alert me about | `kinds`: `mention`, `assigned`, `comment`, `approval`, `message`, `share`, `script_run` | All but Shares and Automations |
+| Quiet hours | `quiet`: `on`, `from` and `to` as times of day, `zone` as a time zone | Off, 19:00 to 07:30 |
+| Show the message in the alert | `show_message` | On |
+
+Quiet hours are every day in the time zone they were set in, over midnight when they
+end earlier than they begin. What is not alerted to is in the Inbox all the same,
+and an alert is not repeated when they end. With the message hidden an alert has who
+wrote and nothing else: the server does not send the text to the app.
+
+An alert is decided by the server, when the notification reaches the Inbox and again
+when the app reads it. Nothing alerts that the Inbox does not show the person at that
+moment, or that they have read. An alert has at most 100 characters of a title and
+300 of a text, and opens a page of the portal. A connection that was lost for at most
+five minutes makes up for the alerts of that time.
+
+**Send a test** alerts every computer that has the app open, whichever replica it is
+connected to, and names them.
+
+```
+GET  /api/v1/portal/desktop/alerts?tz=America/Chicago
+PUT  /api/v1/portal/desktop/alerts        {"kinds": ["mention", "assigned"], "show_message": false}
+GET  /api/v1/portal/desktop/alerts/{id}   one alert, 404 when it is not to be shown
+POST /api/v1/portal/desktop/alerts/test   {"sent_to": ["Dana-MacBook-Pro"]}
+```
 
 ## Sharer control over the share email
 
@@ -1203,6 +1260,11 @@ POST /api/v1/portal/notifications/read      {"ids": [12, 13]}   (no ids: all)
 POST /api/v1/portal/notifications/read      {"item_id": "<thread, asset, collection or prompt id>"}
 ```
 
+**Inbox > Timeline** draws the same notifications by kind and time, over the
+person's own work and dates ahead (#3598); see [Timeline](../portal/feedback.md#timeline).
+It reads the same rows under the same conditions, so what the list leaves out is
+neither drawn nor counted.
+
 The unread count and list read the rows themselves, so a reply or a mention
 reaches a person in the portal whether its email was sent, failed, was turned
 off or was never possible (#2512). The Inbox's Notifications tab and the Inbox
@@ -1231,7 +1293,8 @@ A notification about a thread links to the thread on its item's page
 (`/portal/assets/<id>#thread-<thread id>`, and the same on a collection,
 prompt or knowledge page), which opens with that thread showing, so
 following the link marks the notification read (#2906); a General thread
-opens in the Inbox (`/portal/feedback#thread-<id>`).
+opens in the Inbox (`/portal/feedback#thread-<id>`), and a topic of a project
+on its own page (`/portal/projects/<id>/discussions/<topic>`).
 When `portal.terms_url` or `portal.privacy_url` is set, the footer also
 renders the corresponding legal link; useful when the portal runs on a
 different domain than the mail From address, since it gives recipients and

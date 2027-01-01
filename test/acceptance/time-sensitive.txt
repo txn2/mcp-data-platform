@@ -119,3 +119,13 @@ TestIssue3542_AnEmptyListIsStoredAndReadBackAsAList deadline a saved setting rea
 TestIssue3543_TheEndpointPagesSwitchStopsAndStartsItsAddress deadline an endpoint turned off or on reaches every replica
 TestIssue3551_EventsFilteredToAToolHoldNoOther deadline an audit event is written in the background
 TestIssue3551_APersonaSaysWhetherARuleOfItsDecides deadline a saved persona reaches every replica
+TestIssue3601_AChangeOnOneReplicaIsOnThePagesOfTheOther deadline 95 of 100 comments are on a stream of the other replica within a second, the ticket's own bound; the way is one NOTIFY and one read
+TestIssue3601_APageThatWasCutOffShowsWhatCame deadline the page's own intervals (20s) and its longest wait to come back, with a margin
+TestIssue3601_SigningOutEndsTheStream deadline a sign-out ends a stream at once (10s allowed), a deleted key within the 30s after which each stream is judged again (60s allowed)
+TestIssue3601_ARolloutWith200OpenPages deadline 200 streams end within 15s of the signal and the replica stops within its grace period, 40s allowed
+TestIssue3752_EachTypeAlertsWhenItIsOn absence a type that is off sends no alert before a test alert sent after it
+TestIssue3752_NothingAlertsInQuietHours absence as above, in quiet hours
+TestIssue3756_NothingIsSentOfWorkThatIsNotTheirs absence each row is made due and awaited until the worker decided it, then no email names it
+TestIssue3720_ADisabledPersonIsOut deadline pollUntil 1m: the renewal is refused at once, and the app's cookie on the other replica within the 30s it takes a computer to be signed in for
+TestIssue3720_ARemovedComputerIsOut deadline pollUntil 2m against the same 30s; the refused renewal is the next request
+TestIssue3720_RenewalsAtTheSameMoment deadline two renewals sent together, on two replicas, three times over; each must answer within the 12s one waits for the other

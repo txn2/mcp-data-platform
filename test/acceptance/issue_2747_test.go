@@ -254,8 +254,13 @@ func TestIssue2747_ATileIsDrawnAsTheOwner(t *testing.T) {
 	}
 
 	// Criterion 6.
-	if logs := platformLogs2709(t); len(logs) > logsBefore && strings.Contains(logs[logsBefore:], owner2747) {
-		t.Errorf("a log line written during the draw names the owner %s", owner2747)
+	if logs := platformLogs2709(t); len(logs) > logsBefore {
+		for line := range strings.Lines(logs[logsBefore:]) {
+			// An email that an earlier criterion caused can go out meanwhile.
+			if strings.Contains(line, owner2747) && !strings.Contains(line, `"notification: sent"`) {
+				t.Errorf("a log line written during the draw names the owner %s", owner2747)
+			}
+		}
 	}
 	var indexed int
 	if err := devDB(t).QueryRowContext(t.Context(),

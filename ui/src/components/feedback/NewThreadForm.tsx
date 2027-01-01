@@ -38,6 +38,8 @@ function targetFields(target: FeedbackTarget): Partial<CreateThreadInput> {
       return { target_type: "prompt", prompt_id: target.id };
     case "knowledge_page":
       return { target_type: "knowledge_page", knowledge_page_id: target.id };
+    case "project":
+      return { target_type: "project", project_id: target.id };
     case "standalone":
       return { target_type: "standalone" };
   }

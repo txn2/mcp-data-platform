@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -104,6 +103,8 @@ type oidcEndpoints struct {
 	TokenEndpoint         string `json:"token_endpoint"`
 	EndSessionEndpoint    string `json:"end_session_endpoint"`
 	UserinfoEndpoint      string `json:"userinfo_endpoint"`
+	// ScopesSupported is empty for a provider that does not say.
+	ScopesSupported []string `json:"scopes_supported"`
 }
 
 // Flow implements the OIDC authorization code flow with PKCE.
@@ -233,25 +234,11 @@ func (f *Flow) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	// Build authorization URL
-	challenge := pkceChallenge(verifier)
-	params := url.Values{
-		"response_type":         {paramCode},
-		paramClientID:           {f.cfg.ClientID},
-		"redirect_uri":          {f.cfg.RedirectURI},
-		"scope":                 {strings.Join(f.cfg.Scopes, " ")},
-		logKeyState:             {state},
-		"code_challenge":        {challenge},
-		"code_challenge_method": {codeChallengeS256},
-	}
-	if r.URL.Query().Get(paramPrompt) == promptChoose {
-		params.Set(paramPrompt, promptChoose)
-		// A provider that offers no choice asks for the sign-in again instead.
-		params.Set("max_age", "0")
-	}
-
-	authURL := f.endpoints.AuthorizationEndpoint + "?" + params.Encode()
-	http.Redirect(w, r, authURL, http.StatusFound)
+	// It leads to the identity provider's own address, from the configuration.
+	// nosemgrep: go.lang.security.injection.open-redirect.open-redirect
+	http.Redirect(w, r, f.AuthorizationURL(Authorization{
+		State: state, Verifier: verifier, ChooseAccount: r.URL.Query().Get(paramPrompt) == promptChoose,
+	}), http.StatusFound)
 }
 
 // CallbackHandler processes the OIDC provider's callback after authentication.
@@ -422,21 +409,7 @@ func (f *Flow) completeLogin(ctx context.Context, w http.ResponseWriter, code, v
 
 	SetCookie(w, &f.cfg.Cookie, sessionToken)
 
-	// Record the person in the known-users directory (#614). This is the only
-	// hook that sees browser-session (portal/admin SPA) logins, since those
-	// authenticate via the cookie on later requests and never pass through the
-	// token authenticator. Best-effort: the observer is non-blocking and must
-	// not affect login.
-	if f.cfg.OnLogin != nil {
-		f.cfg.OnLogin(claims.Email, claims.FirstName, claims.LastName, claims.UserID, claims.Roles,
-			claims.EmailVerified)
-	}
-	f.signedInMu.RLock()
-	hooks := slices.Clone(f.signedIn)
-	f.signedInMu.RUnlock()
-	for _, fn := range hooks {
-		fn(ctx, claims.Email)
-	}
+	f.SignedIn(ctx, claims)
 	return opsobs.AuthReasonNone, nil
 }
 
@@ -516,12 +489,17 @@ type tokenResponse struct {
 	RefreshToken string `json:"refresh_token"` // #nosec G117 -- token from OIDC provider
 }
 
-// exchangeCode exchanges an authorization code for tokens.
-// tokenEndpointError is the token endpoint answering the code exchange with a
-// status other than 200.
-type tokenEndpointError struct{ status int }
+// tokenEndpointError is the token endpoint answering with a status other than
+// 200. code is the OAuth error it named, empty when it named none.
+type tokenEndpointError struct {
+	status int
+	code   string
+}
 
 func (e *tokenEndpointError) Error() string {
+	if e.code != "" {
+		return fmt.Sprintf("token endpoint returned %d (%s)", e.status, e.code)
+	}
 	return fmt.Sprintf("token endpoint returned %d", e.status)
 }
 
@@ -537,48 +515,21 @@ func exchangeFailureReason(err error) string {
 	return opsobs.AuthReasonIDPUnavailable
 }
 
+// exchangeCode exchanges an authorization code for tokens.
 func (f *Flow) exchangeCode(ctx context.Context, code, verifier string) (*tokenResponse, error) {
-	data := url.Values{
+	tokenResp, err := f.askTokens(ctx, url.Values{
 		"grant_type":    {"authorization_code"},
 		paramCode:       {code},
 		"redirect_uri":  {f.cfg.RedirectURI},
-		paramClientID:   {f.cfg.ClientID},
 		"code_verifier": {verifier},
-	}
-
-	if f.cfg.ClientSecret != "" {
-		data.Set("client_secret", f.cfg.ClientSecret)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, f.endpoints.TokenEndpoint,
-		strings.NewReader(data.Encode()))
+	})
 	if err != nil {
-		return nil, fmt.Errorf("creating token request: %w", err)
+		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
-	client := f.httpClient()
-	resp, err := client.Do(req) // #nosec G107 G704 -- URL from admin-controlled OIDC issuer config
-	if err != nil {
-		return nil, fmt.Errorf("token request: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, &tokenEndpointError{status: resp.StatusCode}
-	}
-
-	var tokenResp tokenResponse
-	limited := io.LimitReader(resp.Body, maxResponseBytes)
-	if err := json.NewDecoder(limited).Decode(&tokenResp); err != nil {
-		return nil, fmt.Errorf("parsing token response: %w", err)
-	}
-
 	if tokenResp.IDToken == "" {
 		return nil, errors.New("no id_token in response")
 	}
-
-	return &tokenResp, nil
+	return tokenResp, nil
 }
 
 // parseIDToken extracts and validates session claims from the id_token JWT.

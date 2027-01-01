@@ -26,12 +26,14 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/calendarwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/namewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
+	"github.com/txn2/mcp-data-platform/internal/httpserver/plannedwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projecteventwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectsecretwire"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyassigned"
 	"github.com/txn2/mcp-data-platform/internal/pglisten"
 	"github.com/txn2/mcp-data-platform/internal/platform/connreach"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
@@ -83,6 +85,9 @@ type Deps struct {
 	// Portal is the portal areas a person with these roles opens, read from the
 	// tools their personas hold (#3588).
 	Portal func(roles []string) persona.PortalAccess
+	// Assigned tells people what somebody else assigned to them (#3756), nil for
+	// nobody.
+	Assigned *notifyassigned.Teller
 }
 
 const hoursPerDay = 24
@@ -193,6 +198,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	caller := func(ctx context.Context) (project.Actor, bool) { return actorOf(ctx, reg, isAdmin) }
 	external := func(ctx context.Context, email string) bool { return externalAddress(ctx, p, reg, email) }
 	works := work(p, svc, reg, isAdmin)
+	works.Assigned = assigning(d.Assigned)
 	namewire.Add(p, namewire.Deps{
 		Projects: svc, Work: works, Portal: d.Portal, External: external, SiteActor: siteActor,
 		Actor: func(c knowledge.Caller) project.Actor { return callerActor(c, reg) },
@@ -201,13 +207,14 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	logs := logsOf(p, svc, works.Team, linkable.connectionVisible)
 	history.Logs = logs
 	reports := reportsOf(logs, works, reg, d.Steps, caller)
+	plans := plannedwire.New(p, svc, d.Steps, caller)
 	(&projecttool.Tool{
 		Work:       works,
 		Archive:    &workarchive.Service{DB: p.DB(), Work: works},
 		Logs:       reports.commands(p.Config().Portal.PublicBaseURL, works.KindOf),
 		Service:    svc,
 		Secrets:    finder,
-		Timeline:   history,
+		Timeline:   plans.Ahead(history),
 		Actor:      func(ctx context.Context) project.Actor { a, _ := actorOf(ctx, reg, isAdmin); return a },
 		External:   external,
 		CountFiles: countFiles(p.ResourceStore()),
@@ -247,10 +254,11 @@ func Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	reports.mount(mux, d, caller)
 	projectpagewire.Mount(mux, p, wrap, projectpagewire.Deps{
 		Service: svc, Store: store, External: external, Work: works, Links: takenOut(p.DB(), svc, d.Steps, caller, siteAccess),
-		Pages: ownPages(p, svc, d.Steps, caller),
+		Pages: ownPages(p, svc, d.Steps, caller), Discusses: discusses(d.Portal),
 		Actor: caller,
 	})
 	calendarwire.Mount(mux, p, wrap, works, caller)
+	plans.Mount(mux, wrap)
 	projecteventwire.Mount(mux, p, projecteventwire.Deps{ // what happens in a project starts an automation (#3740)
 		Wrap: wrap, Projects: svc, Items: linkable, Logs: logs, Discusses: discusses(d.Portal), Actor: caller, IsAdmin: isAdmin,
 		Person: func(email string, roles []string) project.Actor { return personOf(email, roles, reg) },

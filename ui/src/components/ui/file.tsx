@@ -15,7 +15,7 @@ export function FileName({ name, className }: { name: string; className?: string
   const [start, end] = nameParts(name);
   return (
     <span className={cn("flex max-w-full min-w-0 overflow-hidden whitespace-pre", className)} title={end ? name : undefined}>
-      <span className={end ? "min-w-0 truncate" : "min-w-0 whitespace-pre-wrap wrap-anywhere"}>{start}</span>
+      <span className={end ? "min-w-0 overflow-hidden text-ellipsis whitespace-pre" : "min-w-0 whitespace-pre-wrap wrap-anywhere"}>{start}</span>
       {end && <span className="shrink-0">{end}</span>}
     </span>
   );

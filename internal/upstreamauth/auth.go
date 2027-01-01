@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,14 +14,15 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
+	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/awsauth"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/sessionlogin"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/tokenexpiry"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/tokengrant"
 	"github.com/txn2/mcp-data-platform/pkg/authevents"
 	"github.com/txn2/mcp-data-platform/pkg/connoauth"
-	"github.com/txn2/mcp-data-platform/pkg/mcpcontext"
 )
 
 // Authenticator applies a connection's authentication scheme to an
@@ -76,8 +78,9 @@ func NewAuthenticator(c Config) (Authenticator, error) {
 		return newSignedJWTAuth(c)
 	case AuthModeHMAC:
 		return newHMACAuth(c, time.Now)
-	case AuthModeSessionLogin:
-		// The session is carried by the connection's client, which
+	case AuthModeAWSSigV4, AuthModeSessionLogin:
+		// A signature covers the request as it is sent, and the session is
+		// carried by the connection's client, which
 		// NewHTTPClient builds with a sessionTransport: a rejected
 		// session has to be signed in again and the request replayed,
 		// which only the transport sees.
@@ -123,11 +126,14 @@ func IsSessionFailure(err error) bool { return sessionlogin.IsSessionFailure(err
 func IsSessionMessage(msg string) bool { return sessionlogin.IsSessionMessage(msg) }
 
 // UnreachedSubject is what a connection test says of a request that got no
-// answer: that a session_login connection could not sign in, or that the
-// connection could not reach target.
+// answer: that a session_login connection could not sign in, that the request
+// was not sent, or that the connection could not reach target.
 func UnreachedSubject(name, target string, err error) string {
 	if IsSessionFailure(err) {
 		return fmt.Sprintf("connection %q could not sign in", name)
+	}
+	if _, held := errors.AsType[*connstate.NotSentError](err); held {
+		return fmt.Sprintf("connection %q did not send the request", name)
 	}
 	return fmt.Sprintf("connection %q could not reach %s", name, target)
 }
@@ -137,7 +143,7 @@ func UnreachedSubject(name, target string, err error) string {
 // Apply has nothing to add.
 type sessionAuth struct{}
 
-// Apply is a no-op; auth_mode=session_login authenticates in the transport.
+// Apply is a no-op; the connection's client authenticates in the transport.
 func (sessionAuth) Apply(_ *http.Request) error { return nil }
 
 // noneAuth applies no credential. Distinct from a nil Authenticator so
@@ -592,40 +598,18 @@ func exchangeClientCredentials(ctx context.Context, c Config, base *clientcreden
 	return cfg.Token(ctx) //nolint:wrapcheck // tokenFetchError scrubs it at Apply
 }
 
-// CallerToken is the token an identity_passthrough connection sends a call
-// with: the caller's inbound bearer token, bridged onto the context by the
-// auth middleware. A call with none is refused, because a passthrough
-// connection must act as someone. A managed script's run is the call that
-// has none -- it presents the roles its owner held at the save, which only
-// this platform can check -- so its refusal says that and names what to use
-// instead (#2086). connection names the connection in that refusal.
-func CallerToken(ctx context.Context, errPrefix, connection string) (string, error) {
-	if token := mcpcontext.GetAuthToken(ctx); token != "" {
-		return token, nil
-	}
-	if mcpcontext.GetSource(ctx) == mcpcontext.SourceScript {
-		return "", errf(errPrefix, "connection %q sends each call with the caller's own sign-in token, "+
-			"and a saved script's run has none: it presents its owner's roles, which only this platform can check. "+
-			"Call this upstream through a connection that holds its own credentials", connection)
-	}
-	return "", errf(errPrefix, "identity passthrough requires an authenticated caller token, but none was present on the request")
+// PassthroughRequest makes req act as the caller on an identity_passthrough
+// connection, on a SelfDispatch connection within this process when the call
+// has no token to forward (selfcall.AsCaller).
+func (c Config) PassthroughRequest(ctx context.Context, req *http.Request, connection string) (*http.Request, error) {
+	return selfcall.AsCaller(ctx, req, c.SelfDispatch, prefixOr(c.ErrPrefix), connection)
 }
 
-// PassthroughRequest makes req act as the caller on an identity_passthrough
-// connection: the caller's token is forwarded as the Authorization header, or
-// on a SelfDispatch connection a call with an authenticated caller and no token
-// (a managed script's run) is marked to be served inside this process as that
-// caller (#2086). Any other call without a token is refused (CallerToken).
-func (c Config) PassthroughRequest(ctx context.Context, req *http.Request, connection string) (*http.Request, error) {
-	if c.SelfDispatch {
-		if marked, ok := selfcall.ForCall(ctx, req); ok {
-			return marked, nil
-		}
+// ReadRefusal reads what an answer says of the credential, for a mode whose
+// upstream says it in the body: its words, and the setting they say is wrong.
+func ReadRefusal(mode string, status int, header http.Header, body io.Reader) (said, cause string) {
+	if mode != AuthModeAWSSigV4 {
+		return "", ""
 	}
-	token, err := CallerToken(ctx, c.ErrPrefix, connection)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set(AuthorizationHeader, "Bearer "+token)
-	return req, nil
+	return awsauth.ReadRefusal(status, header, body)
 }

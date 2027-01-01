@@ -78,6 +78,10 @@ func (ledgerKit) PlanMigrations(context.Context, string, string, []postgres.Migr
 	return &postgres.Plan{}, nil
 }
 
+func (ledgerKit) PlanConfined(context.Context, string, string, []postgres.Migration) (*postgres.Plan, error) {
+	return &postgres.Plan{}, nil
+}
+
 func (k ledgerKit) Apply(ctx context.Context, o postgres.ApplyOptions, ms []postgres.Migration) ([]postgres.Migration, error) {
 	st, err := k.Status(ctx, o.Connection, o.Schema, ms)
 	if err != nil {
@@ -189,7 +193,7 @@ func (p *promotion) preview() []int {
 		Release: p.apps.Release, Schema: p.schema,
 		Names: func(context.Context, []string) (map[string]string, error) { return map[string]string{}, nil },
 		Next:  func(context.Context, string) (int, error) { return 0, nil },
-	}, a, "dev")
+	}, a, "dev", 0)
 	require.NoError(p.t, err)
 	assert.Equal(p.t, prodSch, m.Migrations.Schema)
 	out := []int{}

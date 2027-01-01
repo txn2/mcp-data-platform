@@ -2,10 +2,11 @@ import { http, HttpResponse } from "msw";
 
 import type { Environment, Release } from "@/api/applications/types";
 import { ago, changesBetween, ME, newMigrations, pinsAt, unreleased, type MockApp } from "../data/apps";
+import { asked } from "../data/appsOwner";
 import { mockList, type MockList } from "../serverList";
 import { problem, stale } from "./answers";
 import { answerWork, refusedWork, type Outcome } from "./appJobs";
-import { answerApp, BASE, forApp, mayEdit } from "./apps";
+import { answerApp, BASE, forApp, mayEdit, signedInAsAdmin } from "./apps";
 
 // What puts versions into use and takes them back: releases, environments and
 // getting an application ready for a second one.
@@ -65,7 +66,7 @@ function newerIn(app: MockApp, from: Environment, asked: number, at?: Outcome["a
   return { ...refusedWork(409, "newer", { type: "urn:mcp-data-platform:problem:newer-version", version: asked, latest_version: from.release, changed_by: made?.created_by, changed_at: made?.created_at }), at };
 }
 
-function promote(app: MockApp, from: Environment, target: Environment, asked: number, wanted: number): Outcome {
+function promote(app: MockApp, from: Environment, target: Environment, asked: number, wanted: number, release = from.release): Outcome {
   if (app.application.name === "stock-count") {
     app.failed = { ...app.failed, [target.name]: { version: 9, name: "add shelves", by: ME, at: now() } };
     return refusedWork(422, "migration 9: postgres: statement failed with SQLSTATE 42701 (duplicate_column)", { failure: SHELVES, stays_applied: [] });
@@ -74,10 +75,10 @@ function promote(app: MockApp, from: Environment, target: Environment, asked: nu
   app.applied[target.name] = Math.max(app.applied[target.name] ?? 0, wanted);
   const newer = newerIn(app, from, asked, { step: "migrations", done: 1, of: 1 });
   if (newer) return newer;
-  target.release = from.release;
+  target.release = release;
   const left = siteLeft(app, 22, `promoting release ${from.release} again does (in the portal: the menu of ${target.name})`);
   if (left) return left;
-  return { status: 200, body: { from: from.name, to: target.name, release: from.release, replaced, applied: [] } };
+  return { status: 200, body: { from: from.name, to: target.name, release, replaced, applied: [] } };
 }
 
 /** The move is made, and the site it names is not updated. */
@@ -130,8 +131,8 @@ const facts = (app: MockApp) => app.application.environments.map((e, i, all) => 
   return {
     name: e.name, release: e.release, before: before?.name, behind: before ? Math.max(0, before.release - e.release) : 0, same: before ? before.release === e.release : true,
     promote: before && before.release > e.release ? before.release : undefined, addresses: hosts, shares_with: app.shares?.[e.name] ?? [], connections: mayEdit(app) ? (e.release && app.application.schema ? ["supplier-api"] : []) : null,
-    moved: e.release ? { action: i ? "promote" : (by?.action ?? "release"), by: ME, by_agent: false, at: by?.created_at ?? ago(4300) } : undefined,
-    failed: app.failed?.[e.name], waiting: mayEdit(app) ? app.waiting?.[e.name] : undefined,
+    moved: e.release ? { action: i ? "promote" : (by?.action ?? "release"), by: (i > 0 && app.promotedBy) || ME, by_agent: false, at: by?.created_at ?? ago(4300) } : undefined,
+    failed: app.failed?.[e.name], waiting: mayEdit(app) ? app.waiting?.[e.name] : undefined, approved: mayEdit(app) ? app.approved?.[e.name] : undefined,
   };
 });
 
@@ -165,7 +166,7 @@ export const appMoveHandlers = [
     const items = app.releases.map((r) => ({ ...r, environments: app.application.environments.filter((e) => e.release === r.number).map((e) => e.name) }));
     return mockList(request, items, RELEASES(app));
   })),
-  http.post(`${BASE}/:app/release`, forApp("admin", async (app, request) => {
+  http.post(`${BASE}/:app/release`, forApp("first", async (app, request) => {
     const sent = (await request.json()) as { note?: string; contract?: number; force?: boolean };
     if (app.findings.some((f) => f.blocks)) return problem(422, app.findings.find((f) => f.blocks)!.message);
     return answerWork(request, { kind: "release", application: app.application.name, environment: app.application.environments[0]!.name, steps: steps(app, newMigrations(app).length > 0), finish: () => release(app, sent) });
@@ -181,32 +182,42 @@ export const appMoveHandlers = [
   })),
 
   http.get(`${BASE}/:app/environment-facts`, forApp("all", (app) => HttpResponse.json({ environments: facts(app) }))),
-  http.get(`${ENV}/preview`, forApp("admin", (app, request, { env }) => {
+  http.get(`${ENV}/preview`, forApp("owner", (app, request, { env }) => {
     const q = new URL(request.url).searchParams;
     const list = app.application.environments;
     const at = list.findIndex((e) => e.name === env);
     if (at < 0) return problem(404, "There is no such environment.");
-    if (q.get("action") === "promote") return HttpResponse.json(moveOf(app, list[at + 1]!, list[at]!.release, "promote", env));
+    if (q.get("action") === "promote") return HttpResponse.json(moveOf(app, list[at + 1]!, Number(q.get("release") ?? list[at]!.release), "promote", env));
     return HttpResponse.json(moveOf(app, list[at]!, Number(q.get("release") ?? list[at]!.release - 1), "rollback"));
   })),
-  http.post(`${ENV}/promote`, forApp("admin", async (app, request, { env }) => {
-    const { release: asked = 0 } = (await request.json()) as { release?: number };
+  http.post(`${ENV}/promote`, forApp("owner", async (app, request, { env }) => {
+    const { release: wantedRelease = 0, ask = false } = (await request.json()) as { release?: number; ask?: boolean };
     const list = app.application.environments;
     const at = list.findIndex((e) => e.name === env);
     const [from, target] = [list[at], list[at + 1]];
     if (!from || !target) return problem(404, "There is no environment after this one.");
-    const [early, wanted] = [newerIn(app, from, asked, { step: "checking" }), app.applied[from.name] ?? 0];
-    return answerWork(request, { kind: "promote", application: app.application.name, environment: target.name, steps: steps(app, true), stopsAt: app.application.name === "stock-count" ? "migrations" : early && "checking", finish: () => early ?? promote(app, from, target, asked, wanted) });
+    const approved = !signedInAsAdmin() && app.approved?.[target.name]?.release === (wantedRelease || from.release);
+    const [early, wanted] = [approved ? undefined : newerIn(app, from, wantedRelease, { step: "checking" }), app.applied[from.name] ?? 0];
+    if (!signedInAsAdmin() && !approved) {
+      if (at > 0) return problem(403, "Only an administrator can do this. The owner of an application asks for the environment after the first one.");
+      if (early) return HttpResponse.json(early.body, { status: early.status });
+      if (!ask) return problem(409, "This promotion needs an approval. Ask an administrator for it first.");
+      app.waiting = { ...app.waiting, [target.name]: asked(app, target.name) };
+      return HttpResponse.json({ waiting: app.waiting[target.name] }, { status: 202 });
+    }
+    if (approved) delete app.approved?.[target.name];
+    return answerWork(request, { kind: "promote", application: app.application.name, environment: target.name, steps: steps(app, true), stopsAt: app.application.name === "stock-count" ? "migrations" : early && "checking", finish: () => early ?? promote(app, from, target, approved ? 0 : wantedRelease, wanted, approved ? wantedRelease : from.release) });
   })),
-  http.post(`${ENV}/rollback`, forApp("admin", async (app, request, { env }) => {
+  http.post(`${ENV}/rollback`, forApp("first", async (app, request, { env }) => {
     const target = envOf(app, env!);
     const sent = (await request.json()) as Back;
     if (!target) return problem(404, "There is no such environment.");
     return answerWork(request, { kind: "rollback", application: app.application.name, environment: env, steps: steps(app, true), finish: () => rollback(app, target, sent) });
   })),
-  http.post(`${BASE}/:app/environments`, forApp("admin", async (app, request) => {
+  http.post(`${BASE}/:app/environments`, forApp("owner", async (app, request) => {
     const sent = (await request.json()) as { name: string; after: string; who_may_release: "anyone" | "people"; released_only: boolean; schema?: string };
     const list = app.application.environments;
+    if (!signedInAsAdmin() && (list.length > 1 || sent.after)) return problem(403, "Only an administrator can do this. The owner of an application can add a first environment when it has one.");
     if (envOf(app, sent.name)) return problem(409, `This application has an environment called ${sent.name}.`);
     if (sent.schema === "public") return problem(422, `The schema ${sent.schema} already exists.`);
     const at = sent.after ? list.findIndex((e) => e.name === sent.after) + 1 : 0;

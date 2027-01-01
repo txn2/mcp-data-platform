@@ -308,8 +308,12 @@ func (h *Handler) scriptHandlers(ctx context.Context, sc *script.Script, c scrip
 	if err != nil {
 		return nil, err
 	}
+	offers, err := svc.Offers(ctx, sc, c)
+	if err != nil {
+		return nil, err
+	}
 	out := &ScriptHandlers{
-		Handlers: []map[string]any{}, Add: svc.Offers(sc, c), MaxPerKind: scripthandler.MaxPerKind,
+		Handlers: []map[string]any{}, Add: offers, MaxPerKind: scripthandler.MaxPerKind,
 		AsksApproval: handlerfacts.AsksApproval(sc.Source),
 	}
 	for _, row := range rows {

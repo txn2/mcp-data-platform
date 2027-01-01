@@ -27,13 +27,15 @@ import (
 )
 
 // The values of the due filter beside a day range: an open item past its day,
-// due today, in the next 7 or 30 days counted from today, and one without a day.
+// due today, in the next 7 or 30 days counted from today, one without a day, and
+// an open one without a start either, which a project's Timeline counts (#3594).
 const (
 	dueLate  = "late"
 	dueToday = "today"
 	dueWeek  = "7d"
 	dueMonth = "30d"
 	dueNone  = "none"
+	undated  = "undated"
 
 	person = "person"
 	me     = "me"
@@ -269,6 +271,8 @@ const (
 	closedAt = "(CASE WHEN st.text_value = '" + worksql.Closed + "' THEN st.set_at END)"
 	isOpen   = "COALESCE(st.text_value, '') <> '" + worksql.Closed + "'"
 	dueText  = "COALESCE(due.text_value, '')"
+	// noStart is asked for with undated alone, so no other list reads it.
+	noStart = "NOT EXISTS (SELECT 1 FROM item_attribute_values v WHERE v.item_kind = 'knowledge_page' AND v.item_id = w.page_id AND v.attribute_id || '' = '" + worksql.Start + "' AND v.text_value <> '')"
 	// order is the board's: Blocked first and Closed last, each column in its own.
 	order = "array_position(ARRAY['blocked', 'todo', 'backlog', 'closed'], " + worksql.StateKey + ")"
 	// byProject is the filter and the order by project.
@@ -335,8 +339,10 @@ func (s *Service) due(values []string) (sq.Sqlizer, error) {
 			or = append(or, sq.Expr(isOpen+" AND "+dueText+" >= ? AND "+dueText+" < ?", day(0), day(month)))
 		case dueNone:
 			or = append(or, sq.Expr(dueText+" = ''"))
+		case undated:
+			or = append(or, sq.Expr(isOpen+" AND "+dueText+" = '' AND "+noStart))
 		default:
-			return nil, &listquery.RefusedError{Msg: "due is late, today, 7d, 30d or none"}
+			return nil, &listquery.RefusedError{Msg: "due is late, today, 7d, 30d, none or undated"}
 		}
 	}
 	return or, nil

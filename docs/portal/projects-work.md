@@ -38,7 +38,7 @@ A Member or a Lead moves a work item in any of these ways:
 - with the keyboard: press **Space** on the card's handle to pick it up, move it with the arrow keys, and press **Space** to drop it or **Esc** to put it back. A screen reader hears each step;
 - in the list, in My work and on the item's page: press its state and choose another.
 
-The same menu gives the item to someone, sets its day, copies its number and archives it.
+The same menu gives the item to someone, sets its start and due date, copies its number and archives it.
 
 Two states ask a question first:
 
@@ -49,13 +49,13 @@ The card moves at once, and **Undo** takes the move back. If someone changed the
 
 ## Adding work
 
-**New work item** needs only a title. Who does it, the day (**Today**, **Tomorrow** or **Next Monday** in one press), the epic, a description and the attributes can be given there or later. It goes to Backlog, and you stay on the board.
+**New work item** needs only a title. Who does it, the start date, the due date (**Today**, **Tomorrow** or **Next Monday** in one press), the epic, a description and the attributes can be given there or later. It goes to Backlog, and you stay on the board.
 
-**New epic** asks for a name and whether it has an end date or is ongoing, which cannot be changed later. Who looks after it (you, unless you choose someone), its end date, a description and the attributes are optional.
+**New epic** asks for a name and whether it has an end date or is ongoing, which cannot be changed later. Who looks after it (you, unless you choose someone), its start date, its due date, a description and the attributes are optional.
 
 ## A work item's page
 
-Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the day, the epic, its attributes, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The menu has **Duplicate…**, the number to copy, and **Archive…**.
+Choose a card's title. The page shows the title, the state and the description, and beside them who does it, the start date, the due date, the epic, its attributes, and who made it and when. Each of these is changed where it stands. **Edit** changes the title and the description. **Picture** in the editor adds one to the text: a new file, which is saved in the **pictures** folder of the project's Resources, or one that is there already. The text shows it at its place, and it opens large on a click; an assistant writes it as an image whose address is `mcp:resource:<id>` (#3755). A reader who may not open the file reads its name instead, and a picture on another site is not loaded until you press **Load the picture**. The menu has **Duplicate…**, the number to copy, and **Archive…**.
 
 If someone else saves the title or description while you are writing, your text stays. The page says who changed it and shows the differences, and you choose **Save mine** or **Use the new version**.
 
@@ -72,7 +72,7 @@ If someone else saves the title or description while you are writing, your text 
 - **Task lists.** Whoever may change a comment presses the boxes in it, and the same holds for the description of a work item and an epic. Only that box changes. When someone else changed the text since, you are told and nothing is overwritten.
 - **Assistants** read and write the same comments with `manage_project` (#3742), as the person they work for: what they write stands there as that person's.
 
-**Files in the discussion** (#3595). A comment takes up to 20 files: **Attach**, dropping them on the box, or pasting one. Uploading starts at once, and the comment can be posted when its files are there. A file that is not taken says why and the text stays. **From Resources** attaches a file the project already has, without a copy. A picture shows in the comment; any other file shows its name, type and size and opens in the viewer. **Files** beside the item lists everything attached to it.
+**Files in the discussion** (#3595). A comment takes up to 20 files: **Attach**, dropping them on the box, or pasting one. Uploading starts at once, and the comment can be posted when its files are there. A file that is not taken says why and the text stays. **From Resources** attaches a file the project already has, without a copy. A picture shows in the comment, by the type of the file and not by its name (#3755); any other file shows its name, type and size and opens in the viewer. **Files** beside the item lists everything attached to it.
 
 The files are kept in the project's Resources, in **discussions** under the item's number (`discussions/web-42`), as ordinary files with versions, a place in search and the upload limit of Resources, and each is checked by the [file scanner](../server/file-scanning.md) when one is set. They stay there when the item moves to another epic, is archived, or the comment is deleted. A deleted file leaves "This file was deleted" in the comment. A file that was uploaded and never posted is deleted after a day. A Viewer attaches files here and nowhere else in the library, and changes or deletes only their own.
 
@@ -80,9 +80,11 @@ A card for each logbook, under its own name, lists what was recorded on the item
 
 **Back to Work** returns to the view you came from.
 
+**The start and the due date** (#3591) are changed together: one change, one line in the history and one **Undo**. The start date is optional and is on or before the due date. It can stand without a due date, and an ongoing epic has a start date alone. What is overdue is decided by the due date.
+
 ## An epic's page
 
-An epic's page shows its description, its work items, how much of it is closed, who looks after it, its end date and its attributes. It says which items are late and which are due after the epic ends.
+An epic's page shows its description, its work items, how much of it is closed, who looks after it, its start and due date and its attributes. It says which items are late and which are due after the epic ends.
 
 **Close…** ends an epic with an end date. When work in it is still open, the page asks which epic to move that work to, and moves and closes in one step. **Archive…** ends an ongoing one. **Reopen** and **Reactivate** take that back. A project keeps at least one ongoing epic, so the only one cannot be archived; the page says so.
 

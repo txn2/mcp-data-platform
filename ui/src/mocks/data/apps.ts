@@ -2,6 +2,7 @@ import type { ApplicationDetail, Endpoint, PartChange, PartKind, Release } from 
 import { added, ago, env, keyOf, ME, mockApp, part, plainReleases, scriptIn, type MockApp } from "./appMake";
 import { WAREHOUSE_FINDINGS, WAREHOUSE_PARTS } from "./appsWarehouse";
 import { MORE_APPS } from "./appsMore";
+import { visitsNow } from "./appsOwner";
 
 const STEPS = ["add delivery notes", "add the phone number of a store", "add the reason of a refund", "sort orders by day", "add the time a store opens"];
 
@@ -116,6 +117,7 @@ const seeds = (): MockApp[] => [
     shares: { test: ["prod"], prod: ["test"] },
   }),
   ...MORE_APPS(),
+  ...visitsNow(),
 ];
 
 export { ago, keyOf, ME, mockApp, type MockApp } from "./appMake";

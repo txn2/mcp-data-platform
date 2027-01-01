@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ const (
 	paramCollectionID    = "collection_id"
 	paramPromptID        = "prompt_id"
 	paramKnowledgePageID = "knowledge_page_id"
+	paramProjectID       = "project_id"
 	paramKind            = "kind"
 	paramStatus          = "status"
 	paramIDs             = "ids"
@@ -35,6 +37,8 @@ const (
 
 	errThreadNotFound = "thread not found"
 	errThreadScope    = "specify target_type=standalone or exactly one of asset_id, collection_id, prompt_id"
+	// errTopicElsewhere refuses what only the routes of topics do.
+	errTopicElsewhere = "a topic of a project is started with POST /api/v1/portal/projects/{id}/topics and changed with PATCH /api/v1/portal/projects/{id}/topics/{topic}; manage_feedback does both, with project_id"
 )
 
 // --- request/response types ---
@@ -67,8 +71,8 @@ type messageExtras struct {
 	// without it reads as plain text on an epic or a work item, and as Markdown
 	// everywhere else.
 	Format string `json:"format" enums:"markdown,plain" example:"markdown"`
-	// Attachments are the files of a message on a page of a project (#3595): the
-	// ids or references (mcp:resource:<id>) of resources the writer can open. One
+	// Attachments are the files of a message on a page of a project (#3595), or
+	// in one of its topics: the ids or references (mcp:resource:<id>) of resources the writer can open. One
 	// of another library is copied into the discussion's folder of the project.
 	Attachments []string `json:"attachments" example:"mcp:resource:3f0c9a52d1e84b7a"`
 }
@@ -101,7 +105,7 @@ type updateThreadRequest struct {
 // query to a single target (an object id or target_type=standalone).
 //
 // @Summary      List feedback threads
-// @Description  Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.
+// @Description  Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, project_id for the topics of a project, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.
 // @Tags         Feedback
 // @Produce      json
 // @Param        target_type    query  string  false  "Target type (use 'standalone' for the shared channel)"
@@ -111,6 +115,7 @@ type updateThreadRequest struct {
 // @Param        kind           query  string  false  "Filter by kind"
 // @Param        status         query  string  false  "Filter by status"
 // @Param        knowledge_page_id    query  string  false  "Knowledge page target id"
+// @Param        project_id           query  string  false  "Project whose topics are listed, for whoever can open it"
 // @Param        validation_state     query  string  false  "Filter by validation state (none, pending, validated, disputed)"
 // @Param        requires_resolution  query  bool    false  "Filter by whether the thread needs resolution"
 // @Param        messages       query  bool    false  "Answer each thread with its events, as GET /portal/threads/{id}/events does: at most 50 threads and 200 events a page"
@@ -136,6 +141,7 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 		CollectionID:       r.URL.Query().Get(paramCollectionID),
 		PromptID:           r.URL.Query().Get(paramPromptID),
 		KnowledgePageID:    r.URL.Query().Get(paramKnowledgePageID),
+		ProjectID:          r.URL.Query().Get(paramProjectID),
 		Kind:               r.URL.Query().Get(paramKind),
 		Status:             r.URL.Query().Get(paramStatus),
 		ValidationState:    r.URL.Query().Get(paramValidationState),
@@ -145,17 +151,17 @@ func (h *Handler) listThreads(w http.ResponseWriter, r *http.Request) {
 		SharedOnly:         h.external(user),
 	}
 
-	targetType, ok := scopeFromFilter(filter)
+	target, ok := threadreach.Listed(filter)
 	if !ok {
 		httpjson.WriteError(w, http.StatusBadRequest, errThreadScope)
 		return
 	}
-	filter.TargetType = targetType
+	filter.TargetType = target.Kind
 	withMessages := boolParam(r, paramMessages)
 	if withMessages != nil && *withMessages {
 		filter.Limit = min(filter.EffectiveLimit(), maxThreadsRead)
 	}
-	if !h.canAccessThreadTarget(w, r, user, threadTarget{targetType, filter.AssetID, filter.CollectionID, filter.PromptID, filter.KnowledgePageID}) {
+	if !h.canAccessThreadTarget(w, r, user, target) {
 		return
 	}
 
@@ -209,19 +215,7 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid kind")
 		return
 	}
-	if !validThreadTarget(req.TargetType, req.AssetID, req.CollectionID, req.PromptID, req.KnowledgePageID) {
-		httpjson.WriteError(w, http.StatusBadRequest, errThreadScope)
-		return
-	}
-	if tooLong(w, "message", req.Body) {
-		return
-	}
-	if !h.canAccessThreadTarget(w, r, user, threadTarget{req.TargetType, req.AssetID, req.CollectionID, req.PromptID, req.KnowledgePageID}) {
-		return
-	}
-
 	thread := threads.Thread{
-		ID:                 threads.NewThreadID("thr"),
 		Kind:               req.Kind,
 		TargetType:         req.TargetType,
 		AssetID:            req.AssetID,
@@ -231,11 +225,16 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		Anchor:             req.Anchor,
 		TargetVersion:      req.TargetVersion,
 		Title:              req.Title,
-		AuthorID:           user.UserID,
-		AuthorEmail:        user.Email,
-		Status:             threads.ThreadStatusOpen,
 		RequiresResolution: req.RequiresResolution,
 		Visibility:         threads.VisibilityInternal,
+	}
+	target, wrong := openedOn(&thread)
+	if wrong != "" {
+		httpjson.WriteError(w, http.StatusBadRequest, wrong)
+		return
+	}
+	if tooLong(w, "message", req.Body) || !h.canAccessThreadTarget(w, r, user, target) {
+		return
 	}
 	switch {
 	case h.external(user):
@@ -247,29 +246,75 @@ func (h *Handler) createThread(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, "invalid visibility")
 		return
 	}
+	if created := h.Open(w, r, thread, Message{Body: req.Body, Rating: req.Rating, messageExtras: req.messageExtras}); created != nil {
+		httpjson.WriteJSON(w, http.StatusCreated, created)
+	}
+}
+
+// openedOn is what a thread about to be opened here is about, or what is wrong
+// with it: a topic is started by its project's routes.
+func openedOn(t *threads.Thread) (target threadreach.Target, wrong string) {
+	if t.TargetType == portaldomain.TargetTypeProject {
+		return target, errTopicElsewhere
+	}
+	target, ok := threadreach.TargetOf(t)
+	if !ok || t.TargetType == "" {
+		return target, errThreadScope
+	}
+	return target, ""
+}
+
+// Message is what a thread is opened with.
+type Message struct {
+	Body   string
+	Rating *int
+	messageExtras
+}
+
+// Written is a Message of a text, how it is read, and the files attached to it.
+func Written(body, format string, attachments []string) Message {
+	return Message{Body: body, Format: format, Attachments: attachments}
+}
+
+// Open opens a thread by the caller, who may write about its target, with its
+// first message: the files are attached, the people it mentions recorded, and
+// everyone it concerns told. It writes the refusal itself and answers nil on one.
+func (h *Handler) Open(w http.ResponseWriter, r *http.Request, thread threads.Thread, m Message) *threads.Thread {
+	user := access.GetUser(r.Context())
+	thread.ID, thread.Status = threads.NewThreadID("thr"), threads.ThreadStatusOpen
+	thread.AuthorID, thread.AuthorEmail = user.UserID, user.Email
 	first := threads.ThreadEvent{
 		ID:          threads.NewThreadID("evt"),
 		ThreadID:    thread.ID,
-		EventType:   threads.DeriveFirstEventType(req.Kind),
+		EventType:   threads.DeriveFirstEventType(thread.Kind),
 		AuthorID:    user.UserID,
 		AuthorEmail: user.Email,
-		Body:        req.Body,
-		Rating:      req.Rating,
+		Body:        m.Body,
+		Rating:      m.Rating,
+		Metadata:    writtenBy(r.Context(), &thread),
 	}
-	if !h.complete(w, r, &first, thread.KnowledgePageID, req.messageExtras) {
-		return
+	if !h.complete(w, r, &first, thread.Place(), m.messageExtras) {
+		return nil
 	}
-
-	mentions := h.resolveMentions(r.Context(), &thread, req.Body, user.Email)
+	mentions := h.resolveMentions(r.Context(), &thread, m.Body, user.Email)
 	created, err := h.cfg.Threads.CreateThread(r.Context(), thread, stampMentions(first, mentions))
 	if err != nil {
 		failWrite(w, err, "failed to create thread")
-		return
+		return nil
 	}
 	h.notifyThreadEvent(r.Context(), threads.MessageNotice{
 		Thread: created, EventID: first.ID, ActorEmail: user.Email, Body: first.Body, Mentioned: mentions, Files: namesOf(first.Files), Opened: true,
 	})
-	httpjson.WriteJSON(w, http.StatusCreated, created)
+	return created
+}
+
+// writtenBy is what a message of a topic says about who typed it: an assistant,
+// for the person it is written by. Nothing says so elsewhere.
+func writtenBy(ctx context.Context, t *threads.Thread) json.RawMessage {
+	if !t.IsTopic() || !access.ByAssistant(ctx) {
+		return nil
+	}
+	return json.RawMessage(`{"` + threads.MetaAssistant + `": true}`)
 }
 
 // getThread handles GET /api/v1/portal/threads/{id}.
@@ -398,7 +443,7 @@ type appendedEvent struct {
 // appendThreadEvent handles POST /api/v1/portal/threads/{id}/events.
 //
 // @Summary      Add a thread event
-// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:<id>), is attached the same way without being listed. Anywhere else attachments answers 400.
+// @Description  Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. A topic of a project stays open too, and one that is closed refuses a message with 409. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:<id>), is attached the same way without being listed. Anywhere else attachments answers 400.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -446,8 +491,9 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 		Body:          req.Body,
 		Rating:        req.Rating,
 		ParentEventID: req.ParentEventID,
+		Metadata:      writtenBy(r.Context(), thread),
 	}
-	if !h.complete(w, r, &event, thread.KnowledgePageID, req.messageExtras) {
+	if !h.complete(w, r, &event, thread.Place(), req.messageExtras) {
 		return
 	}
 	mentions := h.resolveMentions(r.Context(), thread, req.Body, user.Email)
@@ -469,7 +515,7 @@ func (h *Handler) appendThreadEvent(w http.ResponseWriter, r *http.Request) {
 // updateThread handles PATCH /api/v1/portal/threads/{id} (status/resolution).
 //
 // @Summary      Update a feedback thread
-// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.
+// @Description  Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation. A topic of a project is changed with PATCH /portal/projects/{id}/topics/{topic}, and refused here with 400.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -579,12 +625,22 @@ func (h *Handler) deleteThread(w http.ResponseWriter, r *http.Request) {
 	if thread == nil {
 		return
 	}
-	ticket := h.keepUndo(r.Context(), user, undoThread, deleted{Thread: thread.ID, TargetType: thread.TargetType, TargetID: thread.TargetID(), Mine: thread.AuthorID == user.UserID})
-	if err := h.cfg.Threads.SoftDeleteThread(r.Context(), thread.ID); err != nil {
+	ticket, err := h.Delete(r.Context(), user, thread)
+	if err != nil {
 		failWrite(w, err, "failed to delete thread")
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, deleteThreadResponse{Status: statusDeleted, Undo: ticket})
+}
+
+// Delete deletes a thread that user may delete, with its messages, and answers
+// the way back.
+func (h *Handler) Delete(ctx context.Context, user *access.User, thread *threads.Thread) (*undo.Ticket, error) {
+	ticket := h.keepUndo(ctx, user, undoThread, deleted{Thread: thread.ID, TargetType: thread.TargetType, TargetID: thread.TargetID(), Mine: isThreadAuthor(user, thread)})
+	if err := h.cfg.Threads.SoftDeleteThread(ctx, thread.ID); err != nil {
+		return nil, fmt.Errorf("deleting a thread: %w", err)
+	}
+	return ticket, nil
 }
 
 // threadCounts handles GET /api/v1/portal/threads/counts, returning the number
@@ -672,9 +728,11 @@ func failWrite(w http.ResponseWriter, err error, msg string) {
 		writeOvertaken(w, o)
 		return
 	}
-	if errors.Is(err, threads.ErrArchived) {
-		httpjson.WriteError(w, http.StatusConflict, err.Error())
-		return
+	for _, refusal := range []error{threads.ErrArchived, threads.ErrTopicClosed, threads.ErrOpensTopic} {
+		if errors.Is(err, refusal) {
+			httpjson.WriteError(w, http.StatusConflict, refusal.Error())
+			return
+		}
 	}
 	if refused, ok := errors.AsType[*threads.RefusedError](err); ok {
 		httpjson.WriteError(w, refused.Status, refused.Msg)
@@ -698,15 +756,22 @@ func (h *Handler) loadThreadForRead(w http.ResponseWriter, r *http.Request) (*ac
 		httpjson.WriteError(w, http.StatusNotFound, errThreadNotFound)
 		return nil, nil
 	}
-	status, msg := h.threadTargetRefusal(r, user, threadTarget{thread.TargetType, thread.AssetID, thread.CollectionID, thread.PromptID, thread.KnowledgePageID})
-	if status == http.StatusNotFound && thread.KnowledgePageID != "" {
-		msg = errThreadNotFound // a page they cannot open reads as no thread at all
-	}
-	if status != 0 {
+	if status, msg := h.threadRefusal(r, user, thread); status != 0 {
 		httpjson.WriteError(w, status, msg)
 		return nil, nil
 	}
 	return user, thread
+}
+
+// threadRefusal is threadTargetRefusal for a thread that was named: about a page
+// or a project the caller cannot open it reads as no thread at all.
+func (h *Handler) threadRefusal(r *http.Request, user *access.User, t *threads.Thread) (status int, msg string) {
+	target, _ := threadreach.TargetOf(t)
+	status, msg = h.threadTargetRefusal(r, user, target)
+	if status == http.StatusNotFound && t.Place() != "" {
+		msg = errThreadNotFound
+	}
+	return status, msg
 }
 
 // loadThreadForModerate loads the thread and verifies the caller may moderate
@@ -753,7 +818,7 @@ func (h *Handler) hiddenFrom(user *access.User, t *threads.Thread) bool {
 // authenticated user; object targets require view access to the object. The
 // decision is threadreach's, the same one that decides who a mention and a
 // reply notify (#2512), so the two cannot disagree about who can open a target.
-func (h *Handler) canAccessThreadTarget(w http.ResponseWriter, r *http.Request, user *access.User, t threadTarget) bool {
+func (h *Handler) canAccessThreadTarget(w http.ResponseWriter, r *http.Request, user *access.User, t threadreach.Target) bool {
 	status, msg := h.threadTargetRefusal(r, user, t)
 	if status == 0 {
 		return true
@@ -764,12 +829,12 @@ func (h *Handler) canAccessThreadTarget(w http.ResponseWriter, r *http.Request, 
 
 // threadTargetRefusal is the answer a caller who cannot reach the thread's
 // target gets; status is 0 when the caller can reach it.
-func (h *Handler) threadTargetRefusal(r *http.Request, user *access.User, t threadTarget) (status int, msg string) {
-	outcome := h.reach.Decide(r.Context(), user, true, t.kind, t.id())
+func (h *Handler) threadTargetRefusal(r *http.Request, user *access.User, t threadreach.Target) (status int, msg string) {
+	outcome := h.reach.Decide(r.Context(), user, true, t.Kind, t.ID)
 	if outcome == threadreach.Open {
 		return 0, ""
 	}
-	return targetRefusal(t.kind, outcome)
+	return targetRefusal(t.Kind, outcome)
 }
 
 // targetRefusal is the answer a refused target read gets, by what the
@@ -794,6 +859,7 @@ var missingTargetMsg = map[string]string{
 	portaldomain.TargetTypeCollection:    errCollectionNotFound,
 	portaldomain.TargetTypePrompt:        "prompt not found",
 	portaldomain.TargetTypeKnowledgePage: errKnowledgePageNotFoundMsg,
+	portaldomain.TargetTypeProject:       "project not found",
 }
 
 var unavailableTargetMsg = map[string]string{
@@ -805,8 +871,8 @@ var unavailableTargetMsg = map[string]string{
 
 // canModerateThread reports whether the user may change a thread's status or
 // delete it: the thread author, an admin, or an owner/editor of the target. On
-// a page of a project that is its author and the project's Leads (#3596): who
-// writes knowledge elsewhere says nothing about a project's discussion.
+// a page of a project, and in its topics, that is its author and the project's
+// Leads (#3596): who writes knowledge elsewhere says nothing about its discussion.
 func (h *Handler) canModerateThread(ctx context.Context, user *access.User, thread *threads.Thread) bool {
 	if s := h.standing(ctx, thread); s.Closed || s.ProjectID != "" {
 		return !s.Closed && (s.Leads || thread.AuthorID == user.UserID)
@@ -820,75 +886,12 @@ func (h *Handler) userIsAdmin(user *access.User) bool {
 
 // --- small helpers ---
 
-// threadTarget bundles a thread's target discriminator and the 1-of-N object
-// ids, so access checks take one value instead of four positional args.
-type threadTarget struct {
-	kind          string
-	asset         string
-	collection    string
-	prompt        string
-	knowledgePage string
-}
-
-// id is the id of whichever object the target names, empty for standalone.
-func (t threadTarget) id() string {
-	for _, id := range []string{t.asset, t.collection, t.prompt, t.knowledgePage} {
-		if id != "" {
-			return id
-		}
+// notATopic refuses, with true, what a topic is changed by elsewhere.
+func notATopic(w http.ResponseWriter, t *threads.Thread) bool {
+	if t.IsTopic() {
+		httpjson.WriteError(w, http.StatusBadRequest, errTopicElsewhere)
 	}
-	return ""
-}
-
-// countSet returns how many of the given ids are non-empty.
-func countSet(ids ...string) int {
-	n := 0
-	for _, id := range ids {
-		if id != "" {
-			n++
-		}
-	}
-	return n
-}
-
-// scopeFromFilter validates that a list filter is scoped to exactly one target
-// and returns the resolved target_type.
-func scopeFromFilter(f threads.ThreadFilter) (string, bool) {
-	n := countSet(f.AssetID, f.CollectionID, f.PromptID, f.KnowledgePageID)
-	if f.TargetType == portaldomain.TargetTypeStandalone {
-		return portaldomain.TargetTypeStandalone, n == 0 // standalone must carry no object target
-	}
-	if n != 1 {
-		return "", false
-	}
-	switch {
-	case f.AssetID != "":
-		return portaldomain.TargetTypeAsset, true
-	case f.CollectionID != "":
-		return portaldomain.TargetTypeCollection, true
-	case f.KnowledgePageID != "":
-		return portaldomain.TargetTypeKnowledgePage, true
-	default:
-		return portaldomain.TargetTypePrompt, true
-	}
-}
-
-// validThreadTarget reports whether a create request names a valid 1-of-N (or
-// standalone) target: standalone carries no object id, every other type carries
-// exactly its own object id and no other.
-func validThreadTarget(targetType, assetID, collectionID, promptID, knowledgePageID string) bool {
-	n := countSet(assetID, collectionID, promptID, knowledgePageID)
-	if targetType == portaldomain.TargetTypeStandalone {
-		return n == 0
-	}
-	objectIDs := map[string]string{
-		portaldomain.TargetTypeAsset:         assetID,
-		portaldomain.TargetTypeCollection:    collectionID,
-		portaldomain.TargetTypePrompt:        promptID,
-		portaldomain.TargetTypeKnowledgePage: knowledgePageID,
-	}
-	id, ok := objectIDs[targetType]
-	return ok && n == 1 && id != ""
+	return t.IsTopic()
 }
 
 // validAppendEventType limits client-authored events to conversational kinds;

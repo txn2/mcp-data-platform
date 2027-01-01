@@ -152,11 +152,24 @@ func written(kind string) bool {
 	return kind == notification.KindComment || kind == notification.KindFeedback || kind == notification.KindMention
 }
 
-// aboutKey names the item an update is about: its own, or the conversation for
-// a row that was written before items were noted.
+// itemOf is the item an update is about: a topic rather than its project, whose
+// other topics are other items. Nil for a row that was written before items were
+// noted.
+func itemOf(p notification.Payload) *notification.About {
+	switch {
+	case p.About == nil || p.About.ID == "":
+		return nil
+	case ofTopic(p):
+		return &notification.About{Kind: kindTopic, ID: p.ItemID}
+	}
+	return &notification.About{Kind: p.About.Kind, ID: p.About.ID}
+}
+
+// aboutKey names the item an update is about, or the conversation where there is
+// none.
 func aboutKey(p notification.Payload) string {
-	if p.About != nil && p.About.ID != "" {
-		return p.About.Kind + ":" + p.About.ID
+	if about := itemOf(p); about != nil {
+		return about.Kind + ":" + about.ID
 	}
 	return p.ItemID
 }
@@ -202,12 +215,12 @@ func items(ns []notification.Notification) []notification.About {
 	var out []notification.About
 	seen := map[string]bool{}
 	for _, n := range ns {
-		about := n.Payload.About
-		if about == nil || about.ID == "" || seen[aboutKey(n.Payload)] {
+		about := itemOf(n.Payload)
+		if about == nil || seen[aboutKey(n.Payload)] {
 			continue
 		}
 		seen[aboutKey(n.Payload)] = true
-		out = append(out, notification.About{Kind: about.Kind, ID: about.ID})
+		out = append(out, *about)
 	}
 	return out
 }

@@ -9,7 +9,7 @@ import { CheckField } from "@/components/ui/choice-field";
 import { Say } from "@/components/ui/say";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { plural } from "@/lib/values";
-import { neverReleased, type AppPage } from "../page/asks";
+import { firstOf, mayMove, neverReleased, type AppPage } from "../page/asks";
 import { KINDS, pageOf } from "../words";
 import { AddPartsSheet } from "./AddPartsSheet";
 import { AddTablesSheet } from "./AddTablesSheet";
@@ -103,11 +103,11 @@ function Tools({ page: { detail, mayEdit }, rows, look, onLook, open }: ToolsPro
 }
 
 function List({ currentPath, open, ...page }: AppPage & { currentPath: string; open: (next: Open) => void }) {
-  const { detail, id, admin, go } = page;
+  const { detail, id, go } = page;
   const [look, setLook] = useLook(currentPath, page);
   const rows = rowsOf(detail);
   const shown = shownOf(rows, look);
-  const toReleases = admin && shown.length === rows.length && rows.some((r) => r.change);
+  const toReleases = mayMove(page, firstOf(detail).name) && shown.length === rows.length && rows.some((r) => r.change);
   const doing: PartDoing = { onRemove: (row) => open({ is: "remove", row }), onMode: (row) => open({ is: "mode", row }) };
   return (
     <Card>

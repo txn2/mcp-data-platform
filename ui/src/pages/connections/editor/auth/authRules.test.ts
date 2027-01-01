@@ -7,7 +7,7 @@ import { changeWay, hasEntries, wayOf, waysOf } from "./ways";
 describe("the way to sign in", () => {
   it.each([
     [{}, "none"], [{ auth_mode: "bearer" }, "bearer"], [{ auth_mode: "none", path_secret: "x" }, "path"], [{ auth_mode: "oauth", oauth_grant: "authorization_code" }, "person"],
-    [{ auth_mode: "oauth", oauth_grant: "client_credentials" }, "machine"], [{ google_service_account_json: "x" }, "google"], [{ auth_mode: "mtls" }, "cert"], [{ auth_mode: "session_login" }, "session"],
+    [{ auth_mode: "oauth", oauth_grant: "client_credentials" }, "machine"], [{ google_service_account_json: "x" }, "google"], [{ auth_mode: "mtls" }, "cert"], [{ auth_mode: "session_login" }, "session"], [{ auth_mode: "aws_sigv4" }, "aws"],
   ])("is read from %j", (config, way) => expect(wayOf(config)).toBe(way));
 
   it("takes out what belonged to the old one, and nothing else", () => {
@@ -20,7 +20,7 @@ describe("the way to sign in", () => {
   it("lets an MCP server take the portal by itself first, and has only the ways it knows", () => {
     expect(changeWay({}, null, "person", "mcp").oauth_registration).toBe("automatic");
     expect(waysOf("mcp").map((w) => w.id)).toEqual(["none", "bearer", "apikey", "person", "machine"]);
-    expect(waysOf("api")).toHaveLength(12);
+    expect(waysOf("api")).toHaveLength(13);
   });
 });
 

@@ -9,7 +9,7 @@ export function WhoField({ value, onChange }: { value: ReleasedBy; onChange: (va
       value={value}
       onChange={onChange}
       options={[
-        { value: "anyone", label: "People and assistants", help: "An administrator’s assistant can release without asking first." },
+        { value: "anyone", label: "People and assistants", help: "The assistant of someone who can release can do so without asking first." },
         { value: "people", label: "People only", help: "A release by an assistant waits until a person allows it." },
       ]}
     />

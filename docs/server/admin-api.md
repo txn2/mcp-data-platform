@@ -1795,6 +1795,11 @@ the credential works; a sign-in that fails is reported as `could not sign in`.
 The detail names the method and path asked for and the status, never a token,
 a secret or the response body.
 
+An `aws_sigv4` connection is read by AWS's own words (#3754), since AWS answers a
+signature it refuses with 400 or 403: `detail` names the setting that is wrong
+(the key ID, the secret key, the region, the service, or the clock of the
+platform's server) and `error` holds the code and the first words of the message.
+
 **Response** (`200 OK`) — the connection answered:
 
 ```json

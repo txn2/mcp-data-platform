@@ -13,6 +13,8 @@ export function filterForTarget(target: FeedbackTarget): ThreadListFilter {
       return { prompt_id: target.id };
     case "knowledge_page":
       return { knowledge_page_id: target.id };
+    case "project":
+      return { project_id: target.id };
     case "standalone":
       return { target_type: "standalone" };
   }
@@ -29,6 +31,8 @@ export function targetLabel(target: FeedbackTarget): string {
       return "Prompt feedback";
     case "knowledge_page":
       return "Knowledge page feedback";
+    case "project":
+      return "Discussions";
     case "standalone":
       return "Feedback";
   }
@@ -38,16 +42,13 @@ export function targetLabel(target: FeedbackTarget): string {
 // holding only the thread (the detail pane and its reply box) can ask target-
 // scoped questions -- who may be mentioned on it, above all.
 export function targetOfThread(thread: Thread): FeedbackTarget {
-  switch (thread.target_type) {
-    case "asset":
-      return { type: "asset", id: thread.asset_id ?? "" };
-    case "collection":
-      return { type: "collection", id: thread.collection_id ?? "" };
-    case "prompt":
-      return { type: "prompt", id: thread.prompt_id ?? "" };
-    case "knowledge_page":
-      return { type: "knowledge_page", id: thread.knowledge_page_id ?? "" };
-    default:
-      return { type: "standalone" };
-  }
+  const ids = {
+    asset: thread.asset_id,
+    collection: thread.collection_id,
+    prompt: thread.prompt_id,
+    knowledge_page: thread.knowledge_page_id,
+    project: thread.project_id,
+  };
+  const type = thread.target_type;
+  return type === "standalone" || !(type in ids) ? { type: "standalone" } : { type, id: ids[type] ?? "" };
 }

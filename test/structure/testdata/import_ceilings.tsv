@@ -4,7 +4,7 @@
 # does not have, so the list only shrinks. Remove an entry at 15 or fewer.
 internal/application/appbundle	19
 internal/application/apphttp	21
-internal/application/appsvc	20
+internal/application/appsvc	19
 internal/endpoint/eprun	24
 internal/platform/callrun	28
 internal/platform/indexqueue	21

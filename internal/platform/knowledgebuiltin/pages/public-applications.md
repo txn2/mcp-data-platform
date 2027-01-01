@@ -36,7 +36,8 @@ path, the query, the body, the cookies) is the visitor's to forge, so the
 handler checks each value's shape and reads prices and totals from its own
 tables, never from the request.
 
-Binding any endpoint is an administrator's action. A plain `public` endpoint,
+Binding an endpoint that answers people who are not signed in is an
+administrator's action. A plain `public` endpoint,
 such as `store-api` here, serves the version its binding or the application's
 release pins, with no approval. Only a `public` or bot-checked *form* serves
 people who are not signed in its administrator-approved version

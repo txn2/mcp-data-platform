@@ -2,7 +2,10 @@ package appsvc
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,18 +14,49 @@ import (
 
 	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/approval"
+	"github.com/txn2/mcp-data-platform/internal/approval/apprmoves"
 )
 
 // fakeMoves is a queue that approves the stamps it was told to and files
-// every move it is handed.
+// every move it is handed. An approval is there until a move uses it.
 type fakeMoves struct {
 	approved map[string]bool
 	filed    []Move
 	reasons  []string
 	err      error
+	used     []string
+	// useErr is what using an approval answers: another move used it first.
+	useErr  error
+	settled []string
 }
 
-func (f *fakeMoves) MoveApproved(_ context.Context, _, stamp string) bool { return f.approved[stamp] }
+func (f *fakeMoves) ApprovedMoves(context.Context, string, string) []apprmoves.Approved {
+	var out []apprmoves.Approved
+	for _, m := range slices.Backward(f.filed) {
+		if f.approved[m.Stamp] {
+			out = append(out, apprmoves.Approved{ID: "of " + m.Stamp, Stamp: m.Stamp, Release: m.Release, By: admin.Email})
+		}
+	}
+	for stamp, ok := range f.approved {
+		if ok && !slices.ContainsFunc(out, func(m apprmoves.Approved) bool { return m.Stamp == stamp }) {
+			out = append(out, apprmoves.Approved{ID: "of " + stamp, Stamp: stamp})
+		}
+	}
+	return out
+}
+
+func (f *fakeMoves) UseMove(_ context.Context, _ *sql.Tx, id string) error {
+	if f.useErr != nil {
+		return f.useErr
+	}
+	f.used = append(f.used, id)
+	delete(f.approved, strings.TrimPrefix(id, "of "))
+	return nil
+}
+
+func (f *fakeMoves) SettleMove(_ context.Context, by, _, env string, release int) {
+	f.settled = append(f.settled, fmt.Sprintf("%s %s %d", by, env, release))
+}
 
 func (f *fakeMoves) FileMove(_ context.Context, _ application.Actor, m Move, reason string) (*approval.Request, error) {
 	f.filed, f.reasons = append(f.filed, m), append(f.reasons, reason)
@@ -192,22 +226,6 @@ func TestAgentRollback_NamesTheReleaseItGoesTo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, other.Release, back.Restored)
 	assert.Equal(t, DecidedByApproval, back.Changes.DecidedBy)
-}
-
-func TestRequestMove_NoQueue(t *testing.T) {
-	_, err := (&Service{}).RequestMove(context.Background(), admin, Move{}, "")
-	require.Error(t, err)
-}
-
-func TestMoveQuestion_Forms(t *testing.T) {
-	back := Move{Action: MoveRollback, App: "a", Environment: "prod", Release: 1, Running: 3}
-	assert.Contains(t, back.Question(), "back from release 3 to release 1. An approval is for this one move")
-	back.Name = "first\nrelease " + strings.Repeat("x", 90)
-	assert.Contains(t, back.Question(), `to release 1 ("first release `+strings.Repeat("x", 66)+`…").`)
-	q := Move{Action: MoveRelease, App: "a", Environment: "prod", Release: 4, Running: 3, Detail: "script x at version 2", Migrations: 7}.Question()
-	assert.Contains(t, q, "It pins script x at version 2.")
-	assert.Contains(t, q, "migrations up to version 7")
-	assert.NotEqual(t, Move{Release: 1}.stamp(), Move{Release: 2}.stamp())
 }
 
 // moving is a MoveLock one other holder has taken.

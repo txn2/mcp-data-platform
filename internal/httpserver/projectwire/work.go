@@ -11,6 +11,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/httpserver/outsidebrand"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/platformfeedbackwire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
+	"github.com/txn2/mcp-data-platform/internal/notification/notifyassigned"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifybudget"
 	"github.com/txn2/mcp-data-platform/internal/platform/notifydelivery"
 	"github.com/txn2/mcp-data-platform/internal/platform/people"
@@ -223,4 +224,31 @@ func BudgetNotices(p *platform.Platform, notify *notifydelivery.Handle) *notifyb
 	}
 	notify.TellOnly(teller.MayRead)
 	return teller
+}
+
+// AssignedNotices is what tells people that somebody else assigned work to them
+// (#3756), nil for a server without a database. It judges every email about such
+// work, so it is made before the first is sent.
+func AssignedNotices(p *platform.Platform, notify *notifydelivery.Handle) *notifyassigned.Teller {
+	if p == nil || p.DB() == nil {
+		return nil
+	}
+	reg := p.PersonaRegistry()
+	judge := teamJudge{rolesOf: externalfiles.NewStore(p.DB()).RolesOf, reg: reg, isAdmin: reg.AdminRule(p.Config().Admin.Persona)}
+	teller := &notifyassigned.Teller{
+		DB: p.DB(), Projects: &project.Service{Repo: projectstore.New(p.DB())}, As: judge.as,
+		Notify: notify.Enqueuer(), BaseURL: p.Config().Portal.PublicBaseURL,
+	}
+	notify.TellOnly(teller.MayTell)
+	return teller
+}
+
+// assigning is how the work service tells people of what is assigned to them.
+func assigning(t *notifyassigned.Teller) func(ctx context.Context, by string, addresses []string) (workitem.Told, error) {
+	if t == nil {
+		return nil
+	}
+	return func(ctx context.Context, by string, addresses []string) (workitem.Told, error) {
+		return t.Ready(ctx, by, addresses)
+	}
 }

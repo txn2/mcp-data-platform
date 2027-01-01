@@ -235,6 +235,8 @@ type Offered struct {
 	First  *time.Time `json:"first_at,omitempty"`
 	Before *time.Time `json:"before_at,omitempty"`
 	All    int        `json:"all" example:"312"`
+	// PlannedTo is the last day after today that something is planned for (#3594).
+	PlannedTo string `json:"planned_to,omitempty" example:"2027-03-01"`
 }
 
 // offeredSQL is one row for each kind, what and person, and one for each
@@ -262,9 +264,36 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 	}
 	sc.base.From = time.Time{}
 	out := &Offered{Period: s.period(sc), Kinds: []Count{}, What: []Count{}, People: []Count{}}
-	kinds, whats, people := map[string]int{}, map[string]int{}, map[string]int{}
+	n := tally{kinds: map[string]int{}, whats: map[string]int{}, people: map[string]int{}}
+	err = both(ctx, func(ctx context.Context) error { return s.count(ctx, sc, out, n) }, func(ctx context.Context) (err error) {
+		if s.NextDay != nil {
+			out.PlannedTo, err = s.NextDay(ctx, actor, a.Project, a.IncludeSubProjects, time.Now().In(sc.Zone).Format(time.DateOnly))
+		}
+		return err
+	})
+	for _, k := range LineKinds {
+		if some, ok := n.kinds[k]; ok {
+			out.Kinds = append(out.Kinds, Count{Value: k, Count: some})
+		}
+		for _, w := range change.WhatWords {
+			if some, ok := n.whats[k+":"+w[0]]; ok {
+				out.What = append(out.What, Count{Value: k + ":" + w[0], Label: cmp.Or(change.WhatOfKind[k+":"+w[0]], w[1]), Count: some})
+			}
+		}
+	}
+	for _, p := range slices.Sorted(maps.Keys(n.people)) {
+		out.People = append(out.People, Count{Value: p, Count: n.people[p]})
+	}
+	return out, err
+}
+
+// tally is how many lines each choice of a filter has.
+type tally struct{ kinds, whats, people map[string]int }
+
+// count adds up the scope's changes and runs, by kind, by what and by person.
+func (s *Service) count(ctx context.Context, sc *scope, out *Offered, to tally) error {
 	stmt, values := sc.offeredSQL()
-	err = s.each(ctx, "timeline filters", stmt, values, func(scan discussed.Scan) error {
+	return s.each(ctx, "timeline filters", stmt, values, func(scan discussed.Scan) error {
 		var kind, what, also, who string
 		var all, n, wrong int
 		var first, before *time.Time
@@ -274,30 +303,16 @@ func (s *Service) Offer(ctx context.Context, actor project.Actor, a Ask) (*Offer
 		if who == "" {
 			who = Automations
 		}
-		kinds[kind] += n
-		whats[kind+":"+what] += n
+		to.kinds[kind] += n
+		to.whats[kind+":"+what] += n
 		if also != "" {
-			whats[kind+":"+also] += n
+			to.whats[kind+":"+also] += n
 		}
-		people[who] += n
+		to.people[who] += n
 		out.All, out.Wrong = out.All+all, out.Wrong+wrong
 		out.First, out.Before = nearest(out.First, first, -1), nearest(out.Before, before, 1)
 		return nil
 	})
-	for _, k := range LineKinds {
-		if n, ok := kinds[k]; ok {
-			out.Kinds = append(out.Kinds, Count{Value: k, Count: n})
-		}
-		for _, w := range change.WhatWords {
-			if n, ok := whats[k+":"+w[0]]; ok {
-				out.What = append(out.What, Count{Value: k + ":" + w[0], Label: cmp.Or(change.WhatOfKind[k+":"+w[0]], w[1]), Count: n})
-			}
-		}
-	}
-	for _, p := range slices.Sorted(maps.Keys(people)) {
-		out.People = append(out.People, Count{Value: p, Count: people[p]})
-	}
-	return out, err
 }
 
 // nearest is the earlier (-1) or the later (1) of two times, either of which

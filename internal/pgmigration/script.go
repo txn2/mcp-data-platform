@@ -14,11 +14,11 @@ import (
 )
 
 // Statements cuts SQL into its top-level statements (pglex.Split),
-// dropping one that holds no keyword (only a comment).
+// dropping one that is only a comment.
 func Statements(sql string) []string {
 	var out []string
 	for _, s := range pglex.Split(sql) {
-		if pglex.FirstWord(s) != "" {
+		if !pglex.Blank(s) {
 			out = append(out, s)
 		}
 	}
@@ -40,7 +40,7 @@ func statementAt(sql string, position int) int {
 			break
 		}
 		from += start + len(s)
-		if pglex.FirstWord(s) != "" {
+		if !pglex.Blank(s) {
 			n++
 		}
 	}
@@ -91,4 +91,16 @@ func RunScript(ctx context.Context, pc *pgconn.PgConn, sql string) error {
 		}
 	}
 	return &ScriptError{Done: done, Err: err}
+}
+
+// RunEach runs SQL one statement at a time, each as a command of its own: the
+// server refuses a command that holds more than one, so what Statements read
+// as one statement is one (#3753).
+func RunEach(ctx context.Context, pc *pgconn.PgConn, sql string) error {
+	for i, stmt := range Statements(sql) {
+		if res := pc.ExecParams(ctx, stmt, nil, nil, nil, nil).Read(); res.Err != nil {
+			return &ScriptError{Done: i, Err: res.Err}
+		}
+	}
+	return nil
 }

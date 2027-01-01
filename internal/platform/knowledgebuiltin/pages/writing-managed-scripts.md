@@ -439,7 +439,9 @@ A script's handlers are what start it besides someone running it, and
   range.
 - `endpoint` answers HTTP requests at `/endpoints/<endpoint>` with
   `handle(req)`; a form (a script defining `form_spec` and `form_submit`) is an
-  endpoint. An administrator adds one; you add one to a form you own.
+  endpoint. An administrator adds one; you add one to a form you own, and one for
+  signed-in people to a script in your application while only its first
+  environment runs it.
 - `webhook` runs `main()` once for each event a webhook source stores
   (`event_source`), a form's submissions among them. The run reads the event as
   `run.event` (`id`, `type`, `key`, `received_at`, `source`, `payload`; a form

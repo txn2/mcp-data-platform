@@ -87,7 +87,7 @@ var tools = map[string]rule{
 	"manage_schema":   {arg: argCommand, starts: words("status plan history describe add apply down")},
 	"notify":          {arg: argAction, only: words("list send publish")},
 	"memory_manage":   {arg: argCommand, only: append(words("list review_stale review_duplicates update forget consolidate"), "")},
-	"manage_feedback": {arg: argAction, only: words("list get create reply resolve request_validation respond_validation edit delete report")},
+	"manage_feedback": {arg: argAction, only: words("list get create reply resolve request_validation respond_validation edit update delete report")},
 	"manage_prompt": {arg: argCommand, only: words(
 		"list get use locate get_content outline stats diff",
 		"create update delete patch attach_script detach_script",
@@ -100,6 +100,7 @@ var tools = map[string]rule{
 		"logs log_add log_update log_remove log_restore log_history log_list log_on log_off log_close log_open report reports report_save report_remove",
 		"help page_versions page_move page_remove group_on group_off",
 		"comments comment_add comment_update comment_remove comment_resolve comment_reopen follow unfollow",
+		"dates date_set date_remove",
 	)},
 	"manage_resource": {
 		arg:  argAction,

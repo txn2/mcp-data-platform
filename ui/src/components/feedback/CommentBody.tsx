@@ -1,15 +1,12 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { ImageDown } from "lucide-react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components, ExtraProps } from "react-markdown";
 import { useDirectoryNames } from "@/api/portal/hooks";
-import { AuthImg } from "@/components/AuthImg";
-import { contentOf, pageOf } from "@/components/discussion/Files";
-import { placedId } from "@/components/discussion/placed";
 import { PlaceIcon } from "@/components/knowledge/EntityChip";
-import { Diagram, isDiagram, mayLoad } from "@/components/renderers/Diagram";
-import { Button } from "@/components/ui/button";
+import { addressOf } from "@/components/renderers/address";
+import { AskedDiagram, isDiagram } from "@/components/renderers/Diagram";
+import { Picture } from "@/components/renderers/Picture";
 import { TaskBox, useTasks } from "@/components/ui/task-box";
 import { isRefUrn, pathOfRef } from "@/lib/entityRefs";
 import { inBase } from "@/lib/inApp";
@@ -108,9 +105,6 @@ function walk(node: MdNode, replace: (value: string) => MdNode[], matches: (valu
 /** A link of the portal opens in its place, any other in a new tab that is told nothing of the portal. */
 const opensHere = (href?: string) => Boolean(href?.startsWith("/") && !href.startsWith("//")) || Boolean(href?.startsWith(`${window.location.origin}/`));
 
-/** A link may name anything of this platform, a picture only a file. */
-const addressOf = (url: string, part: string) => ((part === "href" ? isRefUrn(url) : placedId(url)) ? url : defaultUrlTransform(url));
-
 /** What a link names on this platform opens in its place, under the words of whoever wrote it. What has no page is only its words. */
 function Linked({ href, children, node: _node, ...rest }: React.ComponentProps<"a"> & ExtraProps) {
   const to = isRefUrn(href) ? pathOfRef(href!) : undefined;
@@ -120,56 +114,12 @@ function Linked({ href, children, node: _node, ...rest }: React.ComponentProps<"
   return <a href={href} {...rest} {...elsewhere}>{children}</a>;
 }
 
-/** A diagram is drawn as in any other text. One that may load a picture from elsewhere is drawn when the reader asks. */
 function Code({ className, children, node: _node, ...rest }: React.ComponentProps<"code"> & ExtraProps) {
-  const [asked, setAsked] = useState(false);
   if (!className?.includes("language-mermaid")) return <code className={className} {...rest}>{children}</code>;
-  const source = String(children).replace(/\n$/, "");
-  if (asked || !mayLoad(source)) return <Diagram source={source} />;
-  return <Button type="button" variant="outline" size="xs" onClick={() => setAsked(true)}><ImageDown aria-hidden />Load the diagram, with pictures from elsewhere</Button>;
+  return <AskedDiagram source={String(children).replace(/\n$/, "")} />;
 }
 
 const Pre = ({ node, ...rest }: React.ComponentProps<"pre"> & ExtraProps) => (isDiagram(node) ? <>{rest.children}</> : <pre {...rest} />);
-
-/** A picture of the project, at its place in the text. The server gives it only to who may open it. */
-function PlacedPicture({ id, alt }: { id: string; alt?: string }) {
-  const file = { resource_id: id };
-  return (
-    <a href={pageOf(file)} target="_blank" rel="noopener" aria-label={`Open ${alt || "the picture"}`} className="my-1.5 block w-fit max-w-full">
-      <AuthImg src={contentOf(file)} alt={alt ?? ""} loading="lazy" className="m-0 max-h-96 min-h-12 max-w-full rounded-md border object-contain md:max-w-140" />
-    </a>
-  );
-}
-
-function Picture({ src, alt }: { src?: string; alt?: string }) {
-  const id = placedId(src);
-  if (id) return <PlacedPicture id={id} alt={alt} />;
-  if (!src && alt?.startsWith("Uploading ")) return <span className="my-1.5 block w-fit rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">{alt}</span>;
-  return <RemotePicture src={src} alt={alt} />;
-}
-
-/**
- * A picture somewhere else is not loaded until the reader asks: loading it
- * tells whoever keeps it that the comment was read, and by whom.
- */
-function RemotePicture({ src, alt }: { src?: string; alt?: string }) {
-  const [asked, setAsked] = useState(false);
-  if (!src) return <>{alt}</>;
-  if (asked) return <img src={src} alt={alt ?? ""} referrerPolicy="no-referrer" className="my-1 max-h-96 max-w-full rounded-md" />;
-  return (
-    <Button type="button" variant="outline" size="xs" className="max-w-full" onClick={(e) => { e.preventDefault(); setAsked(true); }}>
-      <ImageDown aria-hidden /><span className="truncate">Load the picture from {placeOf(src)}{alt && `: ${alt}`}</span>
-    </Button>
-  );
-}
-
-function placeOf(src: string): string {
-  try {
-    return new URL(src, window.location.origin).host;
-  } catch {
-    return "another site";
-  }
-}
 
 /** How a comment shows the people it names. */
 const Named = createContext<(email: string, raw: string) => ReactNode>((_, raw) => raw);

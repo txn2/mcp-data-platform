@@ -31,11 +31,11 @@ func TestStateOfGET(t *testing.T) {
 }
 
 func TestRecordGETAndUnreached(t *testing.T) {
-	RecordGET("api", "probe-2443-declared", http.StatusForbidden, true)
+	RecordGET("api", "probe-2443-declared", GET{Status: http.StatusForbidden, Declared: true})
 	if s, _ := connstate.State("api", "probe-2443-declared"); s != connstate.AuthFailed {
 		t.Errorf("a 403 on a declared read recorded %q", s)
 	}
-	RecordGET("api", "probe-2443-root", http.StatusOK, false)
+	RecordGET("api", "probe-2443-root", GET{Status: http.StatusOK})
 	if s, seen := connstate.State("api", "probe-2443-root"); seen {
 		t.Errorf("a 200 at the base recorded %q", s)
 	}

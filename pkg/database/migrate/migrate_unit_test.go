@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	migrateTestFileCount    = 846
+	migrateTestFileCount    = 860
 	migrateTestSuccess      = "success"
 	migrateTestFactoryError = "factory error"
 )
@@ -864,7 +864,7 @@ func resolveColumnConstants(source, columnList string) string {
 // skippedVersions are the numbers no migration has, up to the highest. A
 // database that is past one of them never applies a file added there later, so
 // a new migration takes the next number after the highest instead.
-var skippedVersions = []uint{348, 349, 354, 357, 358, 359, 364, 365, 366, 367, 368, 369, 378, 379, 394, 409}
+var skippedVersions = []uint{348, 349, 354, 357, 358, 359, 364, 365, 366, 367, 368, 369, 378, 379, 394, 409, 442, 444}
 
 // The real-Postgres gate's end state is the highest embedded migration, and
 // every number up to it is a migration or a known gap.

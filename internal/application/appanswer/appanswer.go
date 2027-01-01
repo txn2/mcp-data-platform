@@ -57,6 +57,9 @@ func Status(err error) int {
 	if postgreskit.MigrationFailureOf(err) != nil {
 		return http.StatusUnprocessableEntity
 	}
+	if out, ok := errors.AsType[*postgreskit.RefusedError](err); ok && out.Code == postgreskit.CodeOutsideSchema {
+		return http.StatusUnprocessableEntity
+	}
 	return identity(err)
 }
 

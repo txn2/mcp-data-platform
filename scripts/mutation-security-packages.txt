@@ -19,6 +19,10 @@ internal/scripttoken     # tokens a script mints and verifies
 internal/secretref       # filling and redacting stored secrets
 internal/secretstore     # stored secrets, write-only and encrypted
 internal/upstreamauth    # every credential an HTTP connection sends
+internal/upstreamauth/awsanswer # what is shown of an answer to a signed request
+internal/upstreamauth/awsauth # the settings of a connection that signs for AWS
+internal/upstreamauth/awssig # the AWS signature
+internal/upstreamauth/onsend # credentials written as a request is sent
 internal/webhook/whauth  # inbound webhook authentication
 pkg/auth                 # API keys, OIDC tokens, claims
 pkg/oauth                # the OAuth 2.1 authorization server

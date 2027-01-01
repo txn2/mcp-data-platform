@@ -9,6 +9,7 @@ var saidIn = []string{
 	"n.payload->>'item_title'", "n.payload->>'message'", "n.payload->>'persona'", "n.payload->>'status'",
 	"n.payload#>>'{document,title}'", "n.payload#>>'{document,body}'", "n.payload#>>'{people,automation}'", "n.payload#>>'{people,sender_name}'",
 	"n.payload#>>'{connection,name}'", "n.channel", "n.payload->>'repeats'", "n.payload#>>'{review,pending}'", "n.payload#>>'{budget,reference}'",
+	"n.payload#>>'{assigned,reference}'", "n.payload#>>'{assigned,project}'",
 	sentence,
 }
 
@@ -73,6 +74,8 @@ const sentence = `CASE n.payload->>'kind'
 			WHEN n.payload#>>'{connection,escalated}' = 'true' THEN 'Reminder: sign in again to the connection is still unauthorized'
 			ELSE 'Sign in again to the connection before to keep needs to be reauthorized' END || ' sign-in'
 	WHEN 'message' THEN 'sent you'
+	WHEN 'assigned' THEN 'assigned ' || CASE WHEN jsonb_array_length(n.payload#>'{assigned,items}') > 1
+			THEN jsonb_array_length(n.payload#>'{assigned,items}') || ' work items ' ELSE '' END || 'to you'
 	WHEN 'budget' THEN CASE n.payload#>>'{about,kind}' WHEN 'epic' THEN 'The epic ' ELSE '' END || 'has ' || CASE
 			WHEN n.payload#>>'{budget,goal}' = 'true' THEN 'reached ' || (n.payload#>>'{budget,percent}') || '% of its goal for ' || (n.payload#>>'{budget,of}')
 			ELSE 'used ' || (n.payload#>>'{budget,percent}') || '% of its ' || (n.payload#>>'{budget,of}') || ' budget' END

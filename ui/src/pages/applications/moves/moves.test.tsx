@@ -268,11 +268,12 @@ describe("a rollback", () => {
   });
 });
 
-it("shows no one but administrators what puts versions into use", async () => {
+it("shows no one but administrators what puts versions into the only environment, and its owner how to add one", async () => {
   begin("jennifer.martinez@example.com", false);
   open("/applications/app-intake/overview");
   expect(await screen.findByRole("heading", { level: 1, name: "intake" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /^(Release|Promote|Add environment)/ })).toBeNull();
+  expect(await screen.findByRole("button", { name: "Add environment…" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^(Release|Promote)/ })).toBeNull();
   expect(at()).toBe("/applications/app-intake/overview");
   expect(said()).toBeUndefined();
 });

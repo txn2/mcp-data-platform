@@ -56,7 +56,7 @@ func (a *HistoryAPI) unreadCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	n, err := a.Store.Count(r.Context(), notification.HistoryFilter{
-		Recipient: email, Unread: true, Inbox: true, Opened: true, ExceptKinds: hiddenKinds(r),
+		Recipient: email, Unread: true, Inbox: true, Opened: true, ExceptKinds: hiddenKinds(r.Context()),
 	})
 	if err != nil {
 		writePrefsError(w, http.StatusInternalServerError, "reading unread notifications failed")

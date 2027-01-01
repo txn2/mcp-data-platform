@@ -359,7 +359,7 @@ func RecordBlocked(ctx context.Context, kind Kind, host, class string) {
 		"reason", class)
 }
 
-// NotSent marks err as a request that was held back because nobody is signed
-// in to its connection: it says nothing about the upstream, so the chain
+// NotSent marks err as a request that was held back before it was sent, because
+// nobody is signed in to its connection or it could not be signed: it says nothing about the upstream, so the chain
 // records no state for it. Its text is err's.
 func NotSent(err error) error { return &connstate.NotSentError{Err: err} }

@@ -87,7 +87,7 @@ func shop() (*application.Application, apppreview.Deps, *moves) {
 // without its name, and the migration in prod's own schema.
 func TestPromote(t *testing.T) {
 	a, d, m := shop()
-	got, err := apppreview.Promote(context.Background(), d, a, "dev")
+	got, err := apppreview.Promote(context.Background(), d, a, "dev", 0)
 	require.NoError(t, err)
 	assert.Equal(t, "prod", got.Environment)
 	assert.Equal(t, "dev", got.From)
@@ -100,7 +100,7 @@ func TestPromote(t *testing.T) {
 	assert.False(t, got.Same)
 	assert.Zero(t, got.RecordedAs)
 
-	_, err = apppreview.Promote(context.Background(), d, a, "prod")
+	_, err = apppreview.Promote(context.Background(), d, a, "prod", 0)
 	assert.Error(t, err, "nothing comes after the last environment")
 }
 
@@ -129,7 +129,7 @@ func TestPromote_Same(t *testing.T) {
 	m.all = nil
 	a.Environments[0].Release = 2
 	a.Environments[1].Release = 0
-	first, err := apppreview.Promote(context.Background(), d, a, "dev")
+	first, err := apppreview.Promote(context.Background(), d, a, "dev", 0)
 	require.NoError(t, err)
 	assert.False(t, first.Same, "an environment that runs nothing gets every part")
 	assert.Len(t, first.Parts, 2)
@@ -140,7 +140,7 @@ func TestPromote_Same(t *testing.T) {
 func TestPromote_Unread(t *testing.T) {
 	a, d, m := shop()
 	m.err = errors.New("host db.internal refused")
-	_, err := apppreview.Promote(context.Background(), d, a, "dev")
+	_, err := apppreview.Promote(context.Background(), d, a, "dev", 0)
 	var unread *apppreview.UnreadError
 	require.ErrorAs(t, err, &unread)
 	assert.NotContains(t, err.Error(), "db.internal")
@@ -215,7 +215,7 @@ func sited(d *apppreview.Deps, serves map[string]int) (asked func() []string) {
 func TestPromote_Sites(t *testing.T) {
 	a, d, _ := shop()
 	asked := sited(&d, map[string]int{"web/prod": 7, "docs/prod": 4})
-	got, err := apppreview.Promote(context.Background(), d, a, "dev")
+	got, err := apppreview.Promote(context.Background(), d, a, "dev", 0)
 	require.NoError(t, err)
 	assert.Equal(t, []apppreview.Change{{Kind: "site", ID: "web/prod", From: 7, To: 9}}, got.Sites)
 	assert.Equal(t, []string{"docs/prod", "web/prod"}, asked())
@@ -224,7 +224,7 @@ func TestPromote_Sites(t *testing.T) {
 	}
 
 	sited(&d, map[string]int{"web/prod": 7})
-	_, err = apppreview.Promote(context.Background(), d, a, "dev")
+	_, err = apppreview.Promote(context.Background(), d, a, "dev", 0)
 	assert.ErrorContains(t, err, "what the sites serve", "a site that cannot be read is no site that stays")
 }
 
@@ -276,7 +276,7 @@ func TestRollback_Refusals(t *testing.T) {
 func TestMoves_WithoutTables(t *testing.T) {
 	a, d, m := shop()
 	a.Schema, a.Environments[1].Release = "", 0
-	got, err := apppreview.Promote(context.Background(), d, a, "dev")
+	got, err := apppreview.Promote(context.Background(), d, a, "dev", 0)
 	require.NoError(t, err)
 	assert.Empty(t, got.Migrations.Schema)
 	assert.Equal(t, []appschema.Named{}, got.Migrations.Apply)
@@ -288,6 +288,6 @@ func TestMoves_WithoutTables(t *testing.T) {
 	assert.Empty(t, m.applied)
 
 	d.Names = func(context.Context, []string) (map[string]string, error) { return nil, errors.New("down") }
-	_, err = apppreview.Promote(context.Background(), d, a, "dev")
+	_, err = apppreview.Promote(context.Background(), d, a, "dev", 0)
 	assert.ErrorContains(t, err, "names of the automations")
 }

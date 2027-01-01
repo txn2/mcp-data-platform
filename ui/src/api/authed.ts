@@ -1,5 +1,6 @@
 import { useAuthStore } from "@/stores/auth";
 import { applyCsrfHeader } from "@/api/csrf";
+import { withSession } from "@/lib/desktopApp";
 
 /**
  * fetch carrying whatever this session authenticates with.
@@ -15,6 +16,9 @@ import { applyCsrfHeader } from "@/api/csrf";
  * live under different API roots, and a helper that prefixed one root would
  * send half its traffic to the wrong place -- which is how every resource
  * thumbnail capture came to PUT at /api/v1/portal/resources/... and 404 (#1554).
+ *
+ * In Plexara Desktop a request whose cookie had ended is sent again with a new
+ * one (#3720).
  */
 export function authedFetch(url: string, init?: RequestInit): Promise<Response> {
   const { apiKey, authMethod } = useAuthStore.getState();
@@ -26,7 +30,7 @@ export function authedFetch(url: string, init?: RequestInit): Promise<Response> 
     headers["X-API-Key"] = apiKey;
   }
   applyCsrfHeader(headers, init?.method);
-  return fetch(url, { ...init, headers, credentials: "include" });
+  return withSession(() => fetch(url, { ...init, headers, credentials: "include" }));
 }
 
 /** The request with a body of JSON, unless the caller says what else it is. */

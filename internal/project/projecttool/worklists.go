@@ -30,7 +30,7 @@ type WorkLists struct {
 	Assignees names `json:"assignees,omitempty"`
 	Projects  names `json:"projects,omitempty"`
 	Late      bool  `json:"late,omitempty"`
-	// DueWhen is late, today, 7d, 30d or none.
+	// DueWhen is late, today, 7d, 30d, none or undated.
 	DueWhen string `json:"due_when,omitempty"`
 	// By is what work_counts counts by, and ClosedDays how far back it counts
 	// closed items.

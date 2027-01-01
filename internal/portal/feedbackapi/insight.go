@@ -45,7 +45,7 @@ type captureInsightResponse struct {
 // actionable knowledge rather than a dead-end comment.
 //
 // @Summary      Capture a feedback thread as an insight
-// @Description  Creates a pending insight from a feedback thread and links the thread to it. Requires apply_knowledge access.
+// @Description  Creates a pending insight from a feedback thread and links the thread to it. Requires apply_knowledge access. A topic of a project answers 400.
 // @Tags         Feedback
 // @Accept       json
 // @Produce      json
@@ -79,10 +79,15 @@ func (h *Handler) captureThreadInsight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The capturer must be able to see the thread's target.
-	if status, msg := h.threadTargetRefusal(r, user, threadTarget{
-		thread.TargetType, thread.AssetID, thread.CollectionID, thread.PromptID, thread.KnowledgePageID,
-	}); status != 0 {
+	if status, msg := h.threadRefusal(r, user, thread); status != 0 {
 		refuseCapture(w, r, status, msg, nil)
+		return
+	}
+
+	// It would close the topic, and put what a team said before everyone who
+	// reviews knowledge.
+	if thread.IsTopic() {
+		refuseCapture(w, r, http.StatusBadRequest, "a topic of a project is not sent to knowledge: write what it settled as an insight or on a page", nil)
 		return
 	}
 

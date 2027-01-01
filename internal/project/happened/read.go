@@ -125,6 +125,7 @@ var itemsSQL = `
 	SELECT w.page_id, w.kind, w.project_id, pg.title, pr.work_key, w.number,
 	       CASE w.kind WHEN 'epic' THEN replace(COALESCE(es.text_value, ''), '` + worksql.OptionEpic + `', '') ELSE ` + worksql.StateKey + ` END,
 	       COALESCE(CASE w.kind WHEN 'epic' THEN eo.text_value ELSE sa.text_value END, ''),
+	       COALESCE(CASE w.kind WHEN 'epic' THEN eb.text_value ELSE sb.text_value END, ''),
 	       COALESCE(CASE w.kind WHEN 'epic' THEN ed.text_value ELSE du.text_value END, ''),
 	       COALESCE(ew.page_id, ''), COALESCE(ew.number, 0), COALESCE(ep.title, '')
 	  FROM project_work w
@@ -133,6 +134,7 @@ var itemsSQL = `
 	  LEFT JOIN project_work ew ON ew.page_id = w.epic_id
 	  LEFT JOIN portal_knowledge_pages ep ON ep.id = ew.page_id` + worksql.Values("w.page_id",
 	worksql.Held{Alias: "st", Attr: worksql.State}, worksql.Held{Alias: "sa", Attr: worksql.Assignee}, worksql.Held{Alias: "du", Attr: worksql.Due},
+	worksql.Held{Alias: "sb", Attr: worksql.Start}, worksql.Held{Alias: "eb", Attr: worksql.EpicStart},
 	worksql.Held{Alias: "es", Attr: worksql.EpicStatus}, worksql.Held{Alias: "eo", Attr: worksql.EpicOwner}, worksql.Held{Alias: "ed", Attr: worksql.EpicDue}) + `
 	 WHERE w.page_id = ANY($1) AND w.project_id = ANY($2)`
 
@@ -147,7 +149,7 @@ func (t *telling) readItems(ctx context.Context) error {
 		var e Epic
 		var in, key string
 		var number, epic int
-		if err := scan(&it.ID, &it.Kind, &in, &it.Title, &key, &number, &it.State, &it.Assignee, &it.Due, &e.ID, &epic, &e.Title); err != nil {
+		if err := scan(&it.ID, &it.Kind, &in, &it.Title, &key, &number, &it.State, &it.Assignee, &it.Start, &it.Due, &e.ID, &epic, &e.Title); err != nil {
 			return err
 		}
 		it.Reference = workref.New(key, number)

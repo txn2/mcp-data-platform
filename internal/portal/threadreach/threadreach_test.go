@@ -419,3 +419,45 @@ func TestStillOpens(t *testing.T) {
 		t.Error("CanOpen admits a person who could not be read")
 	}
 }
+
+// The topics of a project are for whoever opens the project, judged as the
+// person asked about, and to anybody else the project is not there (#3597). A
+// team that could not be read is no answer.
+func TestProject(t *testing.T) {
+	defer knowledgepage.SetProjectScope(nil)
+	var down error
+	knowledgepage.SetProjectScope(func(ctx context.Context) knowledgepage.ProjectAccess {
+		u := access.GetUser(ctx)
+		return knowledgepage.ProjectAccess{Projects: map[string][]string{"known@x.io": {"prj_1"}}[u.Email], All: u.Email == "owner@x.io", Err: down}
+	})
+	r := newReach(&fakeShares{}, nil)
+	bg := access.ContextWithUser(context.Background(), &access.User{Email: "known@x.io"})
+	for _, c := range []struct {
+		email, project string
+		want           bool
+	}{
+		{"known@x.io", "prj_1", true},
+		{"known@x.io", "prj_2", false},
+		{"known@x.io", "", false},
+		{"owner@x.io", "prj_2", true},
+		{"nobody@x.io", "prj_1", false},
+	} {
+		if got := r.CanOpen(bg, c.email, targetProject, c.project); got != c.want {
+			t.Errorf("CanOpen(%s, %s) = %v; want %v", c.email, c.project, got, c.want)
+		}
+		if got, err := r.StillOpens(bg, c.email, targetProject, c.project); err != nil || got != c.want {
+			t.Errorf("StillOpens(%s, %s) = %v, %v; want %v", c.email, c.project, got, err, c.want)
+		}
+	}
+	u := &access.User{Email: "known@x.io"}
+	if got := r.Decide(bg, u, true, targetProject, "prj_2"); got != Missing {
+		t.Errorf("a project they are not on = %v; want Missing", got)
+	}
+	down = errors.New("the database stopped")
+	if got := r.Decide(bg, u, true, targetProject, "prj_1"); got != Failed {
+		t.Errorf("a team that is not read = %v; want Failed", got)
+	}
+	if _, err := r.StillOpens(bg, "known@x.io", targetProject, "prj_1"); err == nil {
+		t.Error("a team that is not read is an answer")
+	}
+}

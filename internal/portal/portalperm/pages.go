@@ -78,6 +78,8 @@ func specialPage(route, fragment string) (area string, special bool) {
 			return AreaFeedback, true
 		}
 		return "", true
+	case isDiscussions(route):
+		return AreaFeedback, true
 	case isOneApproval(route):
 		// One request is open to the people it names (#2907).
 		return "", true
@@ -85,6 +87,13 @@ func specialPage(route, fragment string) (area string, special bool) {
 		return PageAdmin, true
 	}
 	return "", false
+}
+
+// isDiscussions reports whether route is a project's Discussions or one of its
+// topics, /projects/<id>/discussions (#3597).
+func isDiscussions(route string) bool {
+	segments := strings.Split(strings.TrimPrefix(route, "/"), "/")
+	return len(segments) > 2 && segments[0] == "projects" && segments[2] == "discussions"
 }
 
 // isOneApproval reports whether route is one approval request's page,

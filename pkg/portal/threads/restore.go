@@ -91,11 +91,12 @@ func (s *postgresThreadStore) restoring(ctx context.Context, threadID string, re
 
 // answeredTx makes an open thread Answered when eventID is a reply by someone
 // other than its author (#3307). A thread somebody must close stays open, and
-// on the lists, until it is closed.
+// on the lists, until it is closed. A topic is answered by the reply its people
+// mark, and is open or closed.
 func answeredTx(ctx context.Context, tx *sql.Tx, threadID, eventID string) error {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE portal_threads t SET status = $3 FROM portal_thread_events e
-		 WHERE t.id = $1 AND t.status = $4 AND NOT t.requires_resolution
+		 WHERE t.id = $1 AND t.status = $4 AND NOT t.requires_resolution AND t.target_type <> '`+targetTypeProject+`'
 		   AND e.id = $2 AND e.event_type = $5 AND e.deleted_at IS NULL AND e.author_id <> t.author_id
 		   AND (e.author_email = '' OR LOWER(e.author_email) <> LOWER(t.author_email))`,
 		threadID, eventID, ThreadStatusAnswered, ThreadStatusOpen, EventTypeComment); err != nil {

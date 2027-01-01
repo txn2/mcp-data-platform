@@ -13,7 +13,7 @@ import { toProject, type Navigate } from "../../words";
 import { DaySheet, laterThan, PersonSheet } from "../DeskSheets";
 import { useSayName } from "../usePeople";
 import { EpicProgress } from "../WorkList";
-import { isShut, nearDay, sayDay, short, today } from "../workWords";
+import { isShut, saidDates, sayDay, short, today } from "../workWords";
 import { AttributeFacts } from "./AttributeFacts";
 import { TalkFacts } from "./TalkFacts";
 import { Fact } from "./ThingHead";
@@ -31,7 +31,7 @@ export function FactSheet({ what, epic: e, board, onClose }: { what: FactOf; epi
   const done = (sent: Promise<void>) => void sent.then(onClose, (error: Error) => setFailure(error.message));
   const props = { about: `“${short(e.title)}”`, busy: change.busy, failure, onClose };
   if (what === "due") {
-    return <DaySheet {...props} title="Set due date" value={e.due} note={laterThan(board.items.filter((x) => x.epic === e.id))} onSave={(due) => done(change.save({ due }, { due: e.due ?? "" }, due ? `Due ${nearDay(due)}` : "Due date removed"))} />;
+    return <DaySheet {...props} title="Set dates" value={e} ongoing={e.perpetual} note={laterThan(board.items.filter((x) => x.epic === e.id))} onSave={({ start, due }) => done(change.save({ start, ...(!e.perpetual && { due }) }, { start: e.start ?? "", ...(!e.perpetual && { due: e.due ?? "" }) }, saidDates({ start, due })))} />;
   }
   const said = (owner: string) => {
     if (!owner) return "Owner removed";
@@ -50,6 +50,7 @@ export function Facts({ epic: e, can, onOpen, onNavigate }: { epic: Epic; can: b
     <>
       <Fact label="Progress"><EpicProgress epic={e} wide /></Fact>
       <Fact label="Owner" change={change("Change owner", "who")}>{e.owner ? <Person email={e.owner} /> : <Unset>No owner</Unset>}</Fact>
+      <Fact label="Start" change={change("Change start date", "due")}>{e.start ? sayDay(e.start) : <Unset>No start date</Unset>}</Fact>
       {!e.perpetual && <Fact label="Due" change={change("Change due date", "due")} sub={!isShut(e) && <Later epic={e} />}><DueDay epic={e} /></Fact>}
       <Fact label="Type" sub={e.perpetual ? "For work items that do not belong to another epic." : "Close the epic when the work is finished."}>{e.perpetual ? "Ongoing" : "Fixed"}</Fact>
       <AttributeFacts kind="epic" thing={e} can={can} />

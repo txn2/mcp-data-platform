@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/httpserver/desktopwire"
 	"github.com/txn2/mcp-data-platform/internal/shutdown"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -1193,7 +1194,7 @@ func TestMountRootHandler_AuthWithPortalUI_MCPStillRequiresAuth(t *testing.T) {
 
 func TestMountBrowserAuth_NilPlatform(_ *testing.T) {
 	mux := http.NewServeMux()
-	mountBrowserAuth(mux, nil) // should not panic
+	mountBrowserAuth(mux, nil, desktopwire.New(nil, serverClientIPs), nil) // should not panic
 }
 
 // mountedPattern reports the ServeMux pattern matching path, or "" when the mux
@@ -1214,7 +1215,7 @@ func TestMountBrowserAuth_NilFlow(t *testing.T) {
 	defer func() { _ = p.Close() }()
 
 	mux := http.NewServeMux()
-	mountBrowserAuth(mux, p)
+	mountBrowserAuth(mux, p, desktopwire.New(p, serverClientIPs), nil)
 
 	for _, path := range []string{"/portal/auth/login", "/portal/auth/callback", "/portal/auth/logout"} {
 		if got := mountedPattern(mux, path); got != "" {

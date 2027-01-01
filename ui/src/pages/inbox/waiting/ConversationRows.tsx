@@ -20,7 +20,7 @@ function namesIn({ about }: WaitingConversation): FeedbackTarget {
   return about.type === "standalone" || !about.id ? { type: "standalone" } : { type: about.type, id: about.id };
 }
 
-const NOUNS = { asset: "asset", collection: "collection", prompt: "prompt", knowledge_page: "knowledge page", standalone: "post" } as const;
+const NOUNS = { asset: "asset", collection: "collection", prompt: "prompt", knowledge_page: "knowledge page", project: "topic", standalone: "post" } as const;
 
 /** Answering in the row, and the way into the whole conversation. */
 function useAnswering(props: RowProps) {

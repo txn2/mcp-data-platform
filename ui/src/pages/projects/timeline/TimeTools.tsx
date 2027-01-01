@@ -10,7 +10,7 @@ import { FiltersInUse, type InUse } from "@/components/ui/list-filters";
 import { FindBox } from "../parts";
 import { TimeFilters } from "./TimeFilters";
 import { useSaidLook, type ToolsProps } from "./timeAsked";
-import { dayOf, dayStart, NO_FILTERS, RANGES, saySpan, shifted, spanWords, type RangeKey } from "./timeWords";
+import { dayOf, dayStart, lastOf, NO_FILTERS, RANGES, saySpan, shifted, spanWords, type RangeKey } from "./timeWords";
 
 const VIEWS = [{ value: "time" as const, label: "Timeline", text: "Timeline" }, { value: "log" as const, label: "List", text: "List" }];
 
@@ -35,11 +35,18 @@ export function TimeTools(props: ToolsProps) {
   );
 }
 
+/** Whether there is anything before and after the time that is shown. */
+function endsOf(span: ToolsProps["span"], offered: ToolsProps["offered"]) {
+  const end = lastOf(offered?.planned_to);
+  const first = offered?.first_at ? new Date(offered.first_at) : null;
+  return { end, atFirst: !span || (first !== null && span.from <= first), atLast: !span || span.to >= end };
+}
+
 function Times({ look, phone, span, offered, onLook, onOut }: ToolsProps) {
   const [asking, setAsking] = useState(false);
-  const first = offered?.first_at ? new Date(offered.first_at) : null;
+  const { atFirst, atLast, end } = endsOf(span, offered);
   const go = (way: -1 | 1) => {
-    if (span) onLook({ range: "own", ...spanWords(shifted(span.from, span.to, way)), cell: null });
+    if (span) onLook({ range: "own", ...spanWords(shifted(span.from, span.to, way, end)), cell: null });
   };
   const choose = (range: RangeKey) => {
     setAsking(range === "own");
@@ -50,9 +57,9 @@ function Times({ look, phone, span, offered, onLook, onOut }: ToolsProps) {
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl label="Time" value={asking ? "own" : look.range} onChange={choose} options={RANGES.map((r) => ({ value: r.value, label: r.label, text: phone ? r.short : r.label }))} />
         <span className="flex items-center gap-1">
-          <IconButton label="Earlier" variant="ghost" disabled={!span || Boolean(first && span.from <= first)} onClick={() => go(-1)}><ChevronLeft aria-hidden /></IconButton>
+          <IconButton label="Earlier" variant="ghost" disabled={atFirst} onClick={() => go(-1)}><ChevronLeft aria-hidden /></IconButton>
           <b role="status" className="font-semibold">{span ? saySpan(span.from, span.to) : "All time"}</b>
-          <IconButton label="Later" variant="ghost" disabled={!span || span.to >= dayStart(1)} onClick={() => go(1)}><ChevronRight aria-hidden /></IconButton>
+          <IconButton label="Later" variant="ghost" disabled={atLast} onClick={() => go(1)}><ChevronRight aria-hidden /></IconButton>
         </span>
         {onOut && <Button type="button" variant="link" onClick={onOut}><ZoomOut aria-hidden />Back</Button>}
       </div>
@@ -62,13 +69,11 @@ function Times({ look, phone, span, offered, onLook, onOut }: ToolsProps) {
 }
 
 function OwnDays({ start, onDone, onCancel }: { start: { from: Date; to: Date } | null; onDone: (days: { from: string; to: string }) => void; onCancel: () => void }) {
-  const today = dayOf(new Date());
   const [from, setFrom] = useState(dayOf(start?.from ?? dayStart(-29)));
   const [to, setTo] = useState(dayOf(start ? new Date(start.to.getTime() - 1) : new Date()));
-  const early = (v: string) => (v > today ? "Select a date that is not in the future." : "");
   return (
-    <Form aria-label="Custom range" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to: to > today ? today : to })}>
-      <DateField label="From" required className="w-40 max-md:flex-1" value={from} onChange={setFrom} check={early} />
+    <Form aria-label="Custom range" className="flex flex-wrap items-start gap-3" onSubmit={() => onDone({ from, to })}>
+      <DateField label="From" required className="w-40 max-md:flex-1" value={from} onChange={setFrom} />
       <DateField label="To" required className="w-40 max-md:flex-1" value={to} onChange={setTo} check={(v) => (v < from ? "The end date is before the start date." : "")} />
       <div className="flex gap-2 max-md:basis-full md:pt-6">
         <Button type="submit">Apply</Button>

@@ -103,6 +103,9 @@ type Lister struct {
 	// Opened is when actor last opened each project, those never opened left
 	// out (#3663). It is asked only for the order by it.
 	Opened func(ctx context.Context, actor project.Actor) (map[string]time.Time, error)
+	// Topics counts the topics of a project actor opens, and says whether actor
+	// reads them (#3597). It is asked only for the header of one project.
+	Topics func(ctx context.Context, actor project.Actor, id string) (counted Topics, reads bool, err error)
 	// Attributes is nil on a deployment without any.
 	Attributes Attributes
 	Now        func() time.Time

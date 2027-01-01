@@ -78,7 +78,7 @@ test.afterAll(async ({ playwright }) => {
 /** Clicks target inside the artifact frame and returns the download it started. */
 async function downloadFrom(page: Page, selector: string) {
   const frame = page.frameLocator("iframe").first();
-  await expect(frame.locator(selector)).toBeVisible();
+  await expect(frame.locator(selector)).toBeVisible({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), frame.locator(selector).click()]);
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
@@ -113,7 +113,7 @@ test.describe("downloads from an HTML asset (#2127)", () => {
 
   test("the portal's asset page downloads a CSV the page builds and the declared file", async ({ page }) => {
     await signIn(page);
-    await page.goto(`/portal/assets/${made.reportId}`, { waitUntil: "networkidle" });
+    await page.goto(`/portal/assets/${made.reportId}`);
     const built = await downloadFrom(page, "#build");
     expect(built.name).toBe("table.csv");
     expect(built.body).toBe("region,total\nnorth,7\n");

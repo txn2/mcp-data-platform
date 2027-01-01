@@ -37,7 +37,7 @@ const (
 	threadsRoute              = "/api/v1/portal/threads"
 	threadTargetKnowledgePage = "knowledge_page"
 
-	createScopeErr = "specify target_type=standalone or exactly one of asset_id, collection_id, prompt_id, knowledge_page_id"
+	createScopeErr = "specify target_type=standalone or exactly one of asset_id, collection_id, prompt_id, knowledge_page_id, project_id"
 )
 
 // createThreadPayload is the body POST /api/v1/portal/threads takes.
@@ -174,12 +174,13 @@ func threadField(input manageFeedbackInput) string {
 		{fieldCollectionID, input.CollectionID != ""},
 		{"prompt_id", input.PromptID != ""},
 		{"knowledge_page_id", input.KnowledgePageID != ""},
+		{fieldProjectID, input.ProjectID != ""},
 	} {
 		if f.set {
 			return f.name
 		}
 	}
-	return ""
+	return topicField(input)
 }
 
 // createRefusal refuses a create sending a field only a report takes, or
@@ -208,11 +209,19 @@ func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackIn
 	if errText != "" {
 		return toolkit.ErrorResult(errText), nil, nil
 	}
+	if input.ofProject() {
+		return t.handleStartTopic(ctx, caller, input, message)
+	}
 	payload, errText := createPayload(input)
 	if errText != "" {
 		return toolkit.ErrorResult(errText), nil, nil
 	}
 	payload.messagePayload = message
+	return t.openThread(ctx, caller, payload)
+}
+
+// openThread opens a thread through the portal's own route.
+func (t *Toolkit) openThread(ctx context.Context, caller mcpcontext.Caller, payload createThreadPayload) (*mcp.CallToolResult, any, error) {
 	raw, err := wirejson.Marshal(payload)
 	if err != nil {
 		return toolkit.ErrorResult("encoding the thread: " + err.Error()), nil, nil
@@ -236,6 +245,9 @@ func (t *Toolkit) handleCreateThread(ctx context.Context, input manageFeedbackIn
 // exactly one object id or target_type=standalone; target_type may also name
 // the id's own kind.
 func createPayload(input manageFeedbackInput) (payload createThreadPayload, errText string) {
+	if f := topicField(input); f != "" {
+		return createThreadPayload{}, f + " is for a topic of a project, which project_id names"
+	}
 	targetType, ok := createTarget(input)
 	if !ok {
 		return createThreadPayload{}, createScopeErr

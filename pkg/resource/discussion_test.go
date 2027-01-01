@@ -15,7 +15,8 @@ import (
 
 // TestCanChange (#3595): a file somebody attached to a discussion is theirs to
 // change and delete while they are on the team, whatever their role, and no
-// other file of the project is.
+// other file of the project is. The files of a topic are in the folder itself
+// (#3597).
 func TestCanChange(t *testing.T) {
 	InstallProjectFolderRule(func(address string, _ []string) (read, write []string) {
 		switch address {
@@ -41,7 +42,9 @@ func TestCanChange(t *testing.T) {
 		"another person's":                {viewer, file("discussions/ops-42", "x@example.com"), false},
 		"their own elsewhere":             {viewer, file("contracts", viewer), false},
 		"a folder that starts as it does": {viewer, file("discussions-old/x", viewer), false},
-		"the folder itself":               {viewer, file("discussions", viewer), false},
+		"their own in a topic":            {viewer, file("discussions", viewer), true},
+		"another person's in a topic":     {viewer, file("discussions", "x@example.com"), false},
+		"a topic of a team they left":     {left, file("discussions", left), false},
 		"a person who left":               {left, file("discussions/ops-42", left), false},
 		"a Member, any file":              {"member@example.com", file("discussions/ops-42", viewer), true},
 	} {

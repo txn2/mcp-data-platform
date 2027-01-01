@@ -1,5 +1,6 @@
 import { authHeaders } from "@/api/portal/client";
 import { applyCsrfHeader } from "@/api/csrf";
+import { withSession } from "@/lib/desktopApp";
 import type { CallAnswer, OperationDetail } from "./operations";
 
 // Trying an operation of the portal itself (#3460). The browser sends it, with
@@ -84,7 +85,7 @@ export async function callHere(op: OperationDetail, call: HereCall): Promise<Cal
   for (const [name, value] of Object.entries(call.headers ?? {})) headers[name] = String(value);
   applyCsrfHeader(headers, op.method);
   const from = performance.now();
-  const res = await fetch(`${API}${call.path}${queryOf(call.query)}`, { method: op.method, headers, body, credentials: "include" });
+  const res = await withSession(() => fetch(`${API}${call.path}${queryOf(call.query)}`, { method: op.method, headers, body, credentials: "include" }));
   const kind = res.headers.get("Content-Type") ?? "";
   const answer = { outcome: "answered" as const, status: res.status, took_ms: Math.round(performance.now() - from) };
   const bytes = Number(res.headers.get("Content-Length") ?? 0);

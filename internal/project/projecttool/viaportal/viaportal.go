@@ -1,6 +1,6 @@
 // Package viaportal is the commands of manage_project that do what a route of
 // the portal does (#3742): the comments on work and pages, who follows an item,
-// and a project's logbooks, attribute groups and pages. Each sends the request
+// and a project's logbooks, attribute groups, pages and dates. Each sends the request
 // a person's browser sends, as the caller of the tool, so who may do it, what is
 // told to whom and the words of a refusal are the route's own.
 package viaportal
@@ -50,6 +50,7 @@ type Given struct {
 	Version int `json:"version,omitempty"`
 	// Group is the attribute group turned on or off.
 	Group string `json:"group,omitempty"`
+	DateArgs
 }
 
 // Args is a call of one of them.
@@ -66,6 +67,8 @@ type Args struct {
 	// before there.
 	Parent *string
 	Before string
+	// Name and Note are a date's, nil for what is not to change.
+	Name, Note *string
 }
 
 // Handler runs one command.
@@ -75,6 +78,7 @@ type Handler func(ctx context.Context, actor project.Actor, in Args) (any, error
 func (c *Commands) Handlers() map[string]Handler {
 	out := c.commentHandlers()
 	maps.Copy(out, c.settingHandlers())
+	maps.Copy(out, c.dateHandlers())
 	if c.Portal == nil {
 		for command := range out {
 			out[command] = func(context.Context, project.Actor, Args) (any, error) { return nil, unserved(command) }

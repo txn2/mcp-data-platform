@@ -290,7 +290,7 @@ func lexemes(sql string, start, end int) []lexeme {
 func lexemeAt(sql string, i, end int) (l lexeme, next int, keep bool) {
 	c := sql[i]
 	switch {
-	case isSpace(c):
+	case isGap(c):
 		return lexeme{}, i + 1, false
 	case SkipComment(sql, i) > i:
 		return lexeme{}, min(SkipComment(sql, i), end), false
@@ -319,7 +319,9 @@ func containsFold(s, word string) bool {
 	return false
 }
 
-func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+// isGap reports whether c stands between the words of a statement that is read
+// for a password.
+func isGap(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
 // opensLiteral reports whether a string literal or a dollar-quoted body
 // starts at i.

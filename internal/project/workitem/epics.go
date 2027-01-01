@@ -25,6 +25,7 @@ type EpicInput struct {
 	Text    string
 	// Owner is the caller when left out.
 	Owner string
+	Start string
 	Due   string
 	// Ongoing makes an epic with no due date that is never closed, active or
 	// archived, as Ongoing work is.
@@ -43,6 +44,7 @@ type EpicChange struct {
 	// perpetual one.
 	Status *string
 	Owner  *string
+	Start  *string
 	Due    *string
 	// SubProject is the sub-project the epic led to, by id; empty clears it.
 	SubProject *string
@@ -87,18 +89,17 @@ func (s *Service) CreateEpic(ctx context.Context, actor project.Actor, in EpicIn
 	return s.wholeEpic(ctx, r, id)
 }
 
-// newEpicValues is a new epic's status, owner and due date: open and dated, or
+// newEpicValues is a new epic's status, owner and dates: open and dated, or
 // active and with no due date when it is ongoing.
 func (s *Service) newEpicValues(ctx context.Context, r *reader, actor project.Actor, in EpicInput) (epicValues, error) {
-	v := epicValues{status: EpicOpen, owner: strings.ToLower(strings.TrimSpace(in.Owner))}
+	v := epicValues{status: EpicOpen, owner: strings.ToLower(strings.TrimSpace(in.Owner)), start: in.Start, due: in.Due}
 	if v.owner == "" {
 		v.owner = actor.Email
 	}
 	if err := s.canHold(ctx, r, in.Project, v.owner); err != nil {
 		return v, err
 	}
-	var err error
-	if v.due, err = parseDue(in.Due); err != nil {
+	if err := v.check(); err != nil {
 		return v, err
 	}
 	if in.Ongoing {
@@ -122,7 +123,7 @@ func (s *Service) addEpic(ctx context.Context, p workpage.Pages, v epicValues, s
 		if err := workpage.Insert(ctx, tx, p); err != nil {
 			return nil, err
 		}
-		if err := v.write(ctx, tx, workpage.Edit{Page: e.ID, By: p.By}, epicValues{}, true); err != nil {
+		if err := v.write(ctx, tx, workpage.Edit{Page: e.ID, By: p.By}, epicValues{}); err != nil {
 			return nil, err
 		}
 		if err := sets.WriteIn(ctx, tx); err != nil {
@@ -148,41 +149,48 @@ func (s *Service) UpdateEpic(ctx context.Context, actor project.Actor, ref, in s
 	if !r.writes(cur.Project) {
 		return nil, viewerRefusal(cur.ProjectName)
 	}
-	was := epicValues{status: cur.Status, owner: cur.Owner, due: cur.Due}
-	v := was
-	apply(&v.status, c.Status)
-	apply(&v.owner, c.Owner)
-	apply(&v.due, c.Due)
-	to, err := s.moveOpenTo(ctx, r, cur, v.status, c)
+	save, err := s.changedEpic(ctx, r, cur, &c)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkEpic(ctx, r, cur, &v, was); err != nil {
+	if save.sub, err = subProjectOf(r, cur, c); err != nil {
 		return nil, err
 	}
-	sub, err := subProjectOf(r, cur, c)
+	if save.title, save.text, err = s.changedText(ctx, cur.Title, cur.Text, c.Title, c.Text); err != nil {
+		return nil, err
+	}
+	if save.sets, err = s.Attributes.Plan(ctx, r.actor, KindEpic, cur.ID, c.Attributes); err != nil {
+		return nil, err
+	}
+	moved, err := s.saveEpic(ctx, cur, c, save)
 	if err != nil {
 		return nil, err
 	}
-	title, text, err := s.changedText(ctx, cur.Title, cur.Text, c.Title, c.Text)
-	if err != nil {
-		return nil, err
-	}
-	sets, err := s.Attributes.Plan(ctx, r.actor, KindEpic, cur.ID, c.Attributes)
-	if err != nil {
-		return nil, err
-	}
-	moved, err := s.saveEpic(ctx, cur, c, epicSave{title: title, text: text, by: r.actor.Email, v: v, was: was, sub: sub, to: to, sets: sets})
-	if err != nil {
-		return nil, err
-	}
-	sets.Written(ctx)
+	save.sets.Written(ctx)
 	out, err := s.wholeEpic(ctx, r, cur.ID)
 	if err != nil {
 		return nil, err
 	}
 	out.Moved = moved
 	return out, nil
+}
+
+// changedEpic is what c makes of the values of an epic, checked, and the epic its
+// open work moves to.
+func (s *Service) changedEpic(ctx context.Context, r *reader, cur *Epic, c *EpicChange) (save epicSave, err error) {
+	if err := formedDays(&c.Start, &c.Due); err != nil {
+		return save, err
+	}
+	save.by, save.was = r.actor.Email, epicValues{status: cur.Status, owner: cur.Owner, start: cur.Start, due: cur.Due}
+	save.v = save.was
+	apply(&save.v.status, c.Status)
+	apply(&save.v.owner, c.Owner)
+	apply(&save.v.start, c.Start)
+	apply(&save.v.due, c.Due)
+	if save.to, err = s.moveOpenTo(ctx, r, cur, save.v.status, *c); err != nil {
+		return save, err
+	}
+	return save, s.checkEpic(ctx, r, cur, &save.v, save.was)
 }
 
 // subProjectOf is the sub-project a change gives an epic, nil for one that says
@@ -257,24 +265,33 @@ func lastOngoing(cur *Epic) error {
 	return refused("a project keeps one active ongoing epic; " + cur.Title + " is the last")
 }
 
+// made is the history a change records, but for one of the text, the change it is
+// known by, and false for one that changes nothing.
+func (e *epicSave) made(base projectevent.Event, text bool) ([]projectevent.Event, workversion.Change, bool) {
+	events := append(e.v.events(base, e.was), workattr.Events(base, e.sets.Sets())...)
+	last, changed := workversion.Last(e.by, events, workversion.When(text, workversion.Edited), workversion.When(e.sub != nil, workversion.LedTo))
+	return events, last, changed
+}
+
 // saveEpic writes a change to an epic and its history in one transaction,
 // raising its version; a change that changes nothing writes nothing. It answers
 // the work items it moved.
 func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicSave) (moved []string, err error) {
 	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectEpic, SubjectID: cur.ID}
-	events := append(e.v.events(base, e.was), workattr.Events(base, e.sets.Sets())...)
-	last, changed := workversion.Last(e.by, events, workversion.When(c.textChange(), workversion.Edited), workversion.When(e.sub != nil, workversion.LedTo))
-	if !changed {
+	made := func() ([]projectevent.Event, workversion.Change, bool) { return e.made(base, c.textChange()) }
+	if _, _, changed := made(); !changed {
 		return nil, nil
 	}
+	days := dateChange{page: cur.ID, startAttr: worksql.EpicStart, dueAttr: worksql.EpicDue, start: c.Start, due: c.Due, was: &e.was.dates, now: &e.v.dates}
 	err = s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
 		if moved, err = e.moveOpen(ctx, tx, cur, c.Open); err != nil {
 			return nil, err
 		}
-		events = append(events, workversion.Moved(projectevent.Event{Project: cur.Project, Actor: e.by, From: cur.ID, To: e.to}, moved)...)
-		if err := bump(ctx, tx, cur.ID, c.BaseVersion, last); err != nil {
+		events, changed, err := days.settle(ctx, tx, c.BaseVersion, made)
+		if err != nil || !changed {
 			return nil, err
 		}
+		events = append(events, workversion.Moved(projectevent.Event{Project: cur.Project, Actor: e.by, From: cur.ID, To: e.to}, moved)...)
 		if err := e.closable(ctx, tx, cur); err != nil {
 			return nil, err
 		}
@@ -286,7 +303,7 @@ func (s *Service) saveEpic(ctx context.Context, cur *Epic, c EpicChange, e epicS
 			return nil, err
 		}
 		events = append(events, texts...)
-		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was, false); err != nil {
+		if err := e.v.write(ctx, tx, workpage.Edit{Page: cur.ID, By: e.by}, e.was); err != nil {
 			return nil, err
 		}
 		if err := e.sets.WriteIn(ctx, tx); err != nil {
@@ -360,10 +377,6 @@ func (e epicSave) subTo(ctx context.Context, tx *sql.Tx, id string) error {
 func (s *Service) checkEpic(ctx context.Context, r *reader, cur *Epic, v *epicValues, was epicValues) error {
 	v.status = strings.ToLower(strings.TrimSpace(v.status))
 	v.owner = strings.ToLower(strings.TrimSpace(v.owner))
-	var err error
-	if v.due, err = parseDue(v.due); err != nil {
-		return err
-	}
 	if v.owner != was.owner && v.owner != "" {
 		if err := s.canHold(ctx, r, cur.Project, v.owner); err != nil {
 			return err

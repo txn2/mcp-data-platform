@@ -85,6 +85,8 @@ type Entry struct {
 	BeforeLink bool `json:"before_link,omitempty"`
 	// Runs is a run row's day.
 	Runs *RunDay `json:"runs,omitempty"`
+	// Planned marks work or a date that is ahead, At its next day (#3594).
+	Planned bool `json:"planned,omitempty"`
 }
 
 // RunDay is one automation's runs of one day.
@@ -169,6 +171,10 @@ type Service struct {
 	// Logs reads what the entries of logbooks hold, as a person may read it.
 	// With none, an entry is named and nothing is said of what it holds.
 	Logs *worklog.Service
+	// NextDay is the last day after today, a day in the caller's zone, that
+	// something is planned for in a project (#3594). With none, nothing is said
+	// of what is planned.
+	NextDay func(ctx context.Context, actor project.Actor, projectID string, sub bool, today string) (string, error)
 }
 
 func refused(format string, args ...any) error {

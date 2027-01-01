@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { placedId } from "@/lib/filePlace";
 import { setReferenceScheme } from "@/lib/refScheme";
-import { arrivedOnly, holdFor, isWaiting, placeAt, placed, placedId, placedIn, settled, without, withoutFiles } from "./placed";
+import { arrivedOnly, holdFor, isWaiting, placeAt, placed, placedIn, settled, without, withoutFiles } from "./placed";
 
 const file = (id: string, held?: string, name = "desk.png") => ({ id, name, size: 1, at: 0, held });
 const [A, DESK, DESK_2] = [holdFor("a.png", ""), holdFor("desk.png", ""), holdFor("desk.png", holdFor("desk.png", ""))];

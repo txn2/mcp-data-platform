@@ -42,6 +42,81 @@ func First(source string, limit int) string {
 	return line
 }
 
+// Start is how source begins, in one line of at most limit characters: for a list
+// of texts (#3597). Its tables are left out, and the items of a list set apart.
+func Start(source string, limit int) string {
+	if len(source) > most {
+		source = strings.ToValidUTF8(source[:most], "")
+	}
+	src := []byte(source)
+	var out strings.Builder
+	var before ast.Node
+	_ = ast.Walk(parser.Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch {
+		case !entering || n.Type() != ast.TypeBlock:
+			return ast.WalkContinue, nil
+		case n.Kind() == extast.KindTable:
+			return ast.WalkSkipChildren, nil
+		}
+		words := wordsOf(n, src)
+		if words == "" {
+			return ast.WalkContinue, nil
+		}
+		if before != nil {
+			_, _ = out.WriteString(between(before, n))
+		}
+		_, _ = out.WriteString(words)
+		before = n
+		return ast.WalkContinue, nil
+	})
+	return cut(out.String(), limit)
+}
+
+// cut is s in at most limit characters, the last an ellipsis when it was longer.
+func cut(s string, limit int) string {
+	if runes := []rune(s); len(runes) > limit {
+		return strings.TrimSpace(string(runes[:max(limit-1, 0)])) + "…"
+	}
+	return s
+}
+
+// between is what stands between the words of two blocks: the items of one list
+// are set apart.
+func between(a, b ast.Node) string {
+	if in := listOf(b); in != nil && in == listOf(a) {
+		return "; "
+	}
+	return " "
+}
+
+// listOf is the list whose item n is or begins, nil for a block that is in none.
+func listOf(n ast.Node) ast.Node {
+	for ; n != nil; n = n.Parent() {
+		if n.Kind() == ast.KindList {
+			return n
+		}
+	}
+	return nil
+}
+
+// wordsOf is the words of one block in one line, "" for one that only holds
+// other blocks.
+func wordsOf(n ast.Node, src []byte) string {
+	switch n.Kind() {
+	case ast.KindFencedCodeBlock, ast.KindCodeBlock:
+		var b strings.Builder
+		for i := range n.Lines().Len() {
+			seg := n.Lines().At(i)
+			_, _ = b.Write(seg.Value(src))
+		}
+		return oneLine(b.String())
+	}
+	if n.FirstChild() == nil || n.FirstChild().Type() != ast.TypeInline {
+		return ""
+	}
+	return oneLine(inline(n, src))
+}
+
 // lineOf is the first line with words of one block, "" for one that only holds
 // other blocks.
 func lineOf(n ast.Node, src []byte) string {

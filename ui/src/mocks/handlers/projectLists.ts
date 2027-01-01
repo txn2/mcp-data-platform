@@ -5,6 +5,7 @@ import type { ListedAttribute } from "@/api/portal/hooks/projectList";
 import type { ProjectMember } from "@/api/portal/hooks/projects";
 import { groups, groupViews } from "../data/attributeStore";
 import { isAnalyst, ME, roleOf, store, touch, type Stored } from "../data/projectStore";
+import { topicCounts } from "../data/topicStore";
 import { mockDirectoryUsers } from "../data/users";
 import { projectWorkCounts } from "../data/workStore";
 import { mockList, type MockList } from "../serverList";
@@ -153,6 +154,7 @@ function headerOf(s: Stored): ProjectHeader {
     ...rowOf(s),
     sub_projects: below(s.summary.id).map(({ summary: c }) => ({ id: c.id, name: c.name, status: c.status })),
     height: heightOf(s.summary.id),
+    topics: topicCounts(s.summary.id),
     you: isAnalyst()
       ? { role: mine, persona: "analyst", project_id: s.summary.id, project_name: s.summary.name, named: false }
       : { role: mine, project_id: (through ?? s).summary.id, project_name: (through ?? s).summary.name, named: Boolean(own), only_lead: leads.length === 1 && leads[0]!.email === ME },

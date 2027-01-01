@@ -64,6 +64,7 @@ const ABOUT: Record<string, (id: string) => string> = {
   resource: at("/admin/resources"),
   site: at("/sites"),
   knowledge_page: at("/knowledge/pages"),
+  project: at("/projects"),
   automation: at("/admin/automations"),
   approval: at("/approvals"),
   // Its id is the kind and the name.

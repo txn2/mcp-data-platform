@@ -168,19 +168,19 @@ func kept(files []attached, l library) int {
 }
 
 // Attach is the files of a message the caller is about to write on a page of a
-// project: the ones m.References name, and the pictures that stand in its text
-// (#3731). A file of the project's own library is attached where it is. One
-// from another library that the caller can open is copied into the discussion's
-// folder, or nobody else in the project could open it, and the text names the
-// copy.
-func (s *Service) Attach(r *http.Request, pageID string, m threads.Attaching) (threads.Attached, error) {
+// project or in one of its topics: the ones m.References name, and the pictures
+// that stand in its text (#3731). A file of the project's own library is attached
+// where it is. One from another library that the caller can open is copied into
+// the discussion's folder, or nobody else in the project could open it, and the
+// text names the copy.
+func (s *Service) Attach(r *http.Request, place string, m threads.Attaching) (threads.Attached, error) {
 	ctx, out := r.Context(), threads.Attached{Body: m.Body}
 	if len(m.References)+len(m.Placed()) > 2*maxFiles || len(m.References) > maxFiles {
 		return out, tooMany()
 	}
-	pg, err := s.writable(ctx, pageID)
+	pg, err := s.writable(ctx, place)
 	if errors.Is(err, errGone) {
-		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project"})
+		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project, or in one of its topics"})
 	}
 	if err != nil {
 		return out, err
@@ -348,13 +348,14 @@ const pageFilesSQL = `SELECT DISTINCT ON (f.resource_id) f.resource_id, f.name, 
 	FROM portal_thread_files f
 	LEFT JOIN portal_thread_events e ON e.id = f.event_id
 	LEFT JOIN portal_threads t ON t.id = e.thread_id
-	WHERE f.page_id = $1 AND (NOT $2 OR t.visibility = 'shared')
+	WHERE (f.page_id = $1 OR $1 = '' AND f.project_id = $3) AND (NOT $2 OR t.visibility = 'shared')
 	ORDER BY f.resource_id, f.added_at, f.id`
 
-// pageFiles lists what was attached to a page, as the caller can open it.
+// pageFiles lists what was attached to a page, or in the topics of a project, as
+// the caller can open it.
 func (s *Service) pageFiles(r *http.Request, pg *page, external bool) (PageFiles, error) {
 	out := PageFiles{Files: []PageFile{}, ProjectID: pg.project, Folder: pg.folder(), WorkKey: pg.key, Leads: s.leads(r.Context(), pg.project)}
-	rows, err := s.cfg.DB.QueryContext(r.Context(), pageFilesSQL, pg.id, external)
+	rows, err := s.cfg.DB.QueryContext(r.Context(), pageFilesSQL, pg.id, external, pg.project)
 	if err != nil {
 		return out, fmt.Errorf("listing the files of a discussion: %w", err)
 	}

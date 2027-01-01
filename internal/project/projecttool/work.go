@@ -48,6 +48,7 @@ type Work struct {
 	Outcome       *string `json:"outcome,omitempty"`
 	Assignee      *string `json:"assignee,omitempty"`
 	Owner         *string `json:"owner,omitempty"`
+	Start         *string `json:"start,omitempty"`
 	Due           *string `json:"due,omitempty"`
 	EpicStatus    *string `json:"epic_status,omitempty"`
 	SubProject    *string `json:"sub_project,omitempty"`
@@ -108,7 +109,7 @@ func (t *Tool) workHandlers() map[string]handler {
 		},
 		CmdEpicCreate: func(ctx context.Context, a project.Actor, in Input) (any, error) {
 			e, err := w.CreateEpic(ctx, a, workitem.EpicInput{
-				Project: in.Project, Title: in.Title, Text: deref(in.Text), Owner: deref(in.Owner), Due: deref(in.Due), Ongoing: in.Ongoing,
+				Project: in.Project, Title: in.Title, Text: deref(in.Text), Owner: deref(in.Owner), Start: deref(in.Start), Due: deref(in.Due), Ongoing: in.Ongoing,
 				Attributes: in.Attributes,
 			})
 			return t.linked(e), err
@@ -187,7 +188,7 @@ func firstOf(a, b string) string {
 
 func epicChange(in Input) workitem.EpicChange {
 	c := workitem.EpicChange{
-		Text: in.Text, BaseVersion: in.BaseVersion, Status: in.EpicStatus, Owner: in.Owner, Due: in.Due, SubProject: in.SubProject,
+		Text: in.Text, BaseVersion: in.BaseVersion, Status: in.EpicStatus, Owner: in.Owner, Start: in.Start, Due: in.Due, SubProject: in.SubProject,
 		Attributes: in.Attributes,
 	}
 	if in.Title != "" {
@@ -228,7 +229,7 @@ func (t *Tool) workCreate(ctx context.Context, a project.Actor, in Input) (any, 
 	for i, e := range list {
 		items[i] = workitem.ItemInput{
 			Project: in.Project, Epic: firstOf(e.Epic, in.Epic), Title: e.WorkTitle, Text: deref(e.Text), State: deref(e.State),
-			Assignee: deref(e.Assignee), Due: deref(e.Due), BlockedReason: deref(e.BlockedReason), BlockedBy: deref(e.BlockedBy),
+			Assignee: deref(e.Assignee), Start: deref(e.Start), Due: deref(e.Due), BlockedReason: deref(e.BlockedReason), BlockedBy: deref(e.BlockedBy),
 			Outcome: deref(e.Outcome), Attributes: e.Attributes,
 		}
 	}
@@ -303,7 +304,7 @@ func (t *Tool) workMove(
 func itemChange(e Work) workitem.ItemChange {
 	c := workitem.ItemChange{
 		Text: e.Text, BaseVersion: e.BaseVersion, State: e.State, BlockedReason: e.BlockedReason, BlockedBy: e.BlockedBy,
-		Outcome: e.Outcome, Assignee: e.Assignee, Due: e.Due, Rank: e.Rank, Before: e.Before, After: e.After,
+		Outcome: e.Outcome, Assignee: e.Assignee, Start: e.Start, Due: e.Due, Rank: e.Rank, Before: e.Before, After: e.After,
 		Attributes: e.Attributes,
 	}
 	if e.WorkTitle != "" {

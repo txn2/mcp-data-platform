@@ -51,7 +51,8 @@
         }
       ],
       "realmRoles": [
-        "dp_admin"
+        "dp_admin",
+        "offline_access"
       ]
     },
     {
@@ -69,7 +70,8 @@
         }
       ],
       "realmRoles": [
-        "dp_analyst"
+        "dp_analyst",
+        "offline_access"
       ]
     },
     {

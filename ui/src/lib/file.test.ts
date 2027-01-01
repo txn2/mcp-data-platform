@@ -15,6 +15,13 @@ describe("fileKind", () => {
     expect(canDraw("a.heic")).toBe(false);
     expect(canDraw("a.pdf")).toBe(false);
   });
+
+  it("goes by the type of a file where it has one", () => {
+    expect(canDraw("Shelf plan", "image/png")).toBe(true);
+    expect(canDraw("a.png", "text/html; charset=utf-8")).toBe(false);
+    expect(canDraw("photo", "image/heic")).toBe(false);
+    expect(canDraw("a.png", "application/octet-stream")).toBe(true);
+  });
 });
 
 describe("nameParts", () => {

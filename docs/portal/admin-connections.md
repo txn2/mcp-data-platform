@@ -80,7 +80,7 @@ If a server does not support automatic registration, saving fails and nothing is
 
 ### Signing in
 
-A connection with **OAuth (user sign-in)** works after someone signed in once. **Sign in** on its page opens the sign-in page of the other system in this tab, and comes back. The address to register there is shown in the form: `<portal>/api/v1/admin/oauth/callback`, where the host is `portal.public_base_url` when the deployment sets it and otherwise the address the request arrived at (#2466).
+A connection with **OAuth (user sign-in)** works after someone signed in once. **Sign in** on its page opens the sign-in page of the other system in this tab, and comes back. In [Plexara Desktop](../server/desktop-app.md) it opens in your browser, and this page shows the result. The address to register there is shown in the form: `<portal>/api/v1/admin/oauth/callback`, where the host is `portal.public_base_url` when the deployment sets it and otherwise the address the request arrived at (#2466).
 
 The portal keeps the tokens encrypted and renews them by itself. **Sign-in** shows who signed in, when it was last renewed, when it expires, and its history of the last 90 days. **Renew now** renews it immediately, and **Sign in again** starts a new sign-in.
 
@@ -100,6 +100,7 @@ API and GraphQL connections support these methods. MCP connections support the f
 | Google service account | A JSON key file | `google_service_account_json` |
 | Signed token (JWT) | A key that signs short-lived tokens | `signed_jwt` |
 | Signed requests (HMAC) | A secret that signs each request | `hmac` |
+| AWS | A region, a service, an access key ID and its secret access key | `aws_sigv4` |
 | Client certificate | A certificate and its private key | `mtls` |
 | Session sign-in | A sign-in URL that returns a temporary token | `session_login` |
 

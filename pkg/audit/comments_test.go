@@ -36,6 +36,11 @@ func TestNoCommentIsKept(t *testing.T) {
 		"a slash written encoded":  {api, map[string]any{"method": "POST", "path": "/api/v1/portal%2Fthreads/t1/events", "body": map[string]any{"body": said}}},
 		"two slashes":              {api, map[string]any{"method": "POST", "path": "/api/v1/portal//threads/t1/events", "body": map[string]any{"body": said}}},
 		"a field in capitals":      {api, map[string]any{"method": "POST", "path": "/api/v1/portal/threads/t1/events", "body": map[string]any{"Body": said}}},
+		"a topic":                  {feedbackTool, map[string]any{"action": "create", "project_id": "t1", "title": said, "tags": []any{said}, "body": said}},
+		"a topic changed":          {feedbackTool, map[string]any{"action": "update", "thread_id": "t1", "title": said}},
+		"a topic's route":          {api, map[string]any{"method": "POST", "path": "/api/v1/portal/projects/t1/topics", "body": map[string]any{"title": said, "tags": []any{said}, "body": said}}},
+		"a topic's route, as text": {api, map[string]any{"method": "PATCH", "path": "/api/v1/portal/projects/p/%74opics/t1", "body": `{"title":"` + said + `"}`}},
+		"a topic, by operation":    {api, map[string]any{"operation_id": "PATCH /api/v1/portal/projects/{id}/topics/{topic}", "path_params": map[string]any{"topic": "t1"}, "body": map[string]any{"Tags": []any{said}}}},
 		"a validation's route":     {api, map[string]any{"method": "POST", "path": "/api/v1/portal/threads/t1/validation", "body": map[string]any{"result": "confirmed", "reason": said}}},
 	} {
 		sent, err := json.Marshal(call.args)
@@ -61,6 +66,9 @@ func TestWhatIsNoCommentIsKept(t *testing.T) {
 	}{
 		"a page":                        {projectTool, map[string]any{"command": "update_page", "project": "p", "body": said}},
 		"a new page":                    {projectTool, map[string]any{"command": "add_page", "project": "p", "title": "Plan", "body": said}},
+		"a work item's title":           {projectTool, map[string]any{"command": "work_create", "project": "p", "title": said}},
+		"another service's topics":      {"api_invoke_endpoint", map[string]any{"method": "POST", "path": "/v1/projects/p/topics", "body": map[string]any{"title": said}}},
+		"a project":                     {"api_invoke_endpoint", map[string]any{"method": "PATCH", "path": "/api/v1/portal/projects/p", "body": map[string]any{"title": said}}},
 		"a proxied tool's create":       {"tickets__write", map[string]any{"action": "create", "body": map[string]any{"text": said}}},
 		"a proxied tool's reply":        {"tickets__write", map[string]any{"action": "reply", "body": said}},
 		"a proxied tool's comment":      {"tickets__write", map[string]any{"command": "comment", "body": said, "reason": said}},

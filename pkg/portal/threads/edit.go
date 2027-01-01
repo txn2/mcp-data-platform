@@ -80,7 +80,8 @@ type EventEditor interface {
 	EditEvent(ctx context.Context, e EventEdit) (*ThreadEvent, error)
 	// DeleteEvent marks a comment deleted. When it is the thread's opening
 	// message and nothing else was said, the thread is deleted with it and
-	// threadDeleted is true.
+	// threadDeleted is true. The first message of a topic is deleted only with
+	// its topic.
 	DeleteEvent(ctx context.Context, threadID, eventID, actorEmail string) (threadDeleted bool, err error)
 	// Participants returns the lower-cased addresses of everyone who wrote a
 	// message in the thread that is not deleted, or is mentioned in one.
@@ -204,10 +205,8 @@ func (s *postgresThreadStore) DeleteEvent(ctx context.Context, threadID, eventID
 	if _, err := lockEditable(ctx, tx, threadID, eventID); err != nil {
 		return false, err
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE portal_thread_events SET deleted_at = NOW(), deleted_by = $3
-		  WHERE thread_id = $1 AND id = $2`, threadID, eventID, actorEmail); err != nil {
-		return false, fmt.Errorf("deleting thread event: %w", err)
+	if err := deleteEventTx(ctx, tx, threadID, eventID, actorEmail); err != nil {
+		return false, err
 	}
 	// The opening message is the thread's earliest event. A thread whose
 	// opening message is gone and that holds nothing anyone else said or
@@ -238,6 +237,26 @@ func (s *postgresThreadStore) DeleteEvent(ctx context.Context, threadID, eventID
 		return false, fmt.Errorf(errCommitTx, err)
 	}
 	return lone, nil
+}
+
+// deleteEventTx marks a message deleted, unless it is the first of a topic.
+func deleteEventTx(ctx context.Context, tx *sql.Tx, threadID, eventID, actorEmail string) error {
+	res, err := tx.ExecContext(ctx,
+		`UPDATE portal_thread_events SET deleted_at = NOW(), deleted_by = $3
+		  WHERE thread_id = $1 AND id = $2 AND NOT EXISTS (
+		        SELECT 1 FROM portal_threads t WHERE t.id = $1 AND t.target_type = '`+targetTypeProject+`' AND $2 = `+openingOf+`)`,
+		threadID, eventID, actorEmail)
+	if err != nil {
+		return fmt.Errorf("deleting thread event: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf(errRowsAffected, err)
+	}
+	if n == 0 {
+		return ErrOpensTopic
+	}
+	return nil
 }
 
 // participantsQuery is the authors of a thread's messages that are not

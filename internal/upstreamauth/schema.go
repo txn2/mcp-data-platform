@@ -13,7 +13,7 @@ package upstreamauth
 const ConfigSchemaPropertiesJSON = `{
   "auth_mode": {
     "type": "string",
-    "enum": ["none", "bearer", "api_key", "basic", "oauth", "mtls", "signed_jwt", "hmac", "session_login"],
+    "enum": ["none", "bearer", "api_key", "basic", "oauth", "mtls", "signed_jwt", "hmac", "aws_sigv4", "session_login"],
     "description": "How the platform authenticates to the upstream. Defaults to none."
   },
   "credential": {
@@ -159,6 +159,10 @@ const ConfigSchemaPropertiesJSON = `{
   "hmac_timestamp_header": {"type": "string", "description": "Header the timestamp is written to; required when hmac_signed includes the timestamp (auth_mode=hmac)."},
   "hmac_timestamp_unit": {"type": "string", "enum": ["seconds", "milliseconds"], "description": "Unit of the Unix timestamp (auth_mode=hmac). Defaults to seconds."},
   "hmac_id_header": {"type": "string", "description": "Header carrying the delivery id; required for id.timestamp.body. A call that sets this header chooses the id, otherwise one is generated per request (auth_mode=hmac)."},
+  "aws_region": {"type": "string", "description": "The AWS region in the signature (auth_mode=aws_sigv4), such as eu-central-1: letters, digits and dashes, up to 64 characters. Usually part of base_url."},
+  "aws_service": {"type": "string", "description": "The short name AWS gives the service in a signature (auth_mode=aws_sigv4), such as execute-api, sqs or s3: letters, digits and dashes, up to 64 characters. Usually the first part of base_url."},
+  "aws_access_key_id": {"type": "string", "description": "The access key ID (auth_mode=aws_sigv4). It is sent with every request and is not secret. A temporary key, which comes with a session token, is not supported."},
+  "aws_secret_access_key": {"type": "string", "description": "The secret access key that signs every request (auth_mode=aws_sigv4). It is not sent. Encrypted at rest; read back as \"[REDACTED]\", and sending that placeholder keeps the stored value. May name a stored secret as {{secret:<name>}}, read for each request."},
   "session_login_url": {"type": "string", "description": "Sign-in endpoint (auth_mode=session_login): an absolute URL, or a path resolved against the connection's base URL."},
   "session_login_method": {"type": "string", "description": "Sign-in request method (auth_mode=session_login). Defaults to POST."},
   "session_login_body": {

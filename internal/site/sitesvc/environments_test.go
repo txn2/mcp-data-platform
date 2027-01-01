@@ -463,8 +463,8 @@ func TestSetMainEnvironment_TheStoreRefuses(t *testing.T) {
 // TestUndecided: only an agent's move outside dev needs a recorded decision.
 func TestUndecided(t *testing.T) {
 	agent, decided := Actor{Agent: true}, Actor{Agent: true, DecidedBy: "lead@example.com"}
-	require.ErrorContains(t, undecided(agent, site.EnvProd), "nobody has decided")
-	require.NoError(t, undecided(agent, site.EnvDev))
-	require.NoError(t, undecided(decided, site.EnvProd))
-	require.NoError(t, undecided(Actor{}, site.EnvProd))
+	require.ErrorContains(t, Undecided(agent, site.EnvProd), "nobody has decided")
+	require.NoError(t, Undecided(agent, site.EnvDev))
+	require.NoError(t, Undecided(decided, site.EnvProd))
+	require.NoError(t, Undecided(Actor{}, site.EnvProd))
 }

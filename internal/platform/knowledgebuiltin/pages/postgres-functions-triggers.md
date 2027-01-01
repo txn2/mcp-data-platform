@@ -60,6 +60,12 @@ in a quoted string (`LANGUAGE plpgsql`) resolves its names when it runs, and
 an application's migration names no schema, so do not make one `SECURITY
 DEFINER`.
 
+Only an administrator can release a migration that makes a `SECURITY DEFINER`
+function. When an application's owner releases it into the first environment
+(mcp:knowledge_page:platform-applications, section 7), it is refused, as is
+one whose code runs a text as SQL (`EXECUTE` in PL/pgSQL): ask an
+administrator to release it.
+
 ```sql
 CREATE TABLE secrets (id int PRIMARY KEY, token text NOT NULL);
 CREATE FUNCTION token_matches(given text) RETURNS boolean

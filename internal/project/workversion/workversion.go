@@ -123,10 +123,23 @@ func (c Change) words() string {
 		return set("assigned it to ", "unassigned it", c.To)
 	case projectevent.EpicOwner:
 		return set("set the owner to ", "removed its owner", c.To)
+	case projectevent.WorkStart, projectevent.EpicStart:
+		return set("set its start date to ", "cleared its start date", c.To)
 	case projectevent.WorkDue, projectevent.EpicDue:
 		return set("set its due date to ", "cleared its due date", c.To)
+	case projectevent.WorkDates, projectevent.EpicDates:
+		return bothDates(c.To)
 	}
 	return "changed it"
+}
+
+// bothDates is a change of both dates to what a Dates value holds.
+func bothDates(to string) string {
+	start, due := projectevent.SplitDates(to)
+	if start == "" && due == "" {
+		return "cleared its dates"
+	}
+	return set("set its start date to ", "cleared its start date", start) + " and " + set("its due date to ", "cleared its due date", due)
 }
 
 func set(done, cleared, to string) string {

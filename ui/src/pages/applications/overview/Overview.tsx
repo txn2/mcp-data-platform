@@ -5,7 +5,7 @@ import { useSignInServices } from "@/api/applications/signIn";
 import { Button } from "@/components/ui/button";
 import { NotLoaded, Note } from "@/components/ui/say";
 import { ENVIRONMENTS_MOST } from "../make/draft";
-import type { AppPage } from "../page/asks";
+import { mayAddEnvironment, type AppPage } from "../page/asks";
 import { About } from "./About";
 import { EnvironmentCard } from "./EnvironmentCard";
 
@@ -29,7 +29,7 @@ function PrepareFirst({ detail, admin, ask }: AppPage) {
 }
 
 function Environments(page: AppPage) {
-  const { detail, id, admin, mayEdit, ask } = page;
+  const { detail, id, mayEdit, ask } = page;
   const { environments } = detail.application;
   const facts = useEnvironmentFacts(id);
   const signIn = useSignInServices(id, mayEdit);
@@ -38,7 +38,7 @@ function Environments(page: AppPage) {
     <section aria-label="Environments" className="grid grid-cols-[minmax(0,1fr)] gap-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Environments <span className="font-normal text-muted-foreground">{environments.length}</span></h2>
-        {admin && <Button type="button" variant="outline" reason={reason} onClick={() => ask({ is: "add-environment" })}><Plus aria-hidden />Add environment…</Button>}
+        {mayAddEnvironment(page) && <Button type="button" variant="outline" reason={reason} onClick={() => ask({ is: "add-environment" })}><Plus aria-hidden />Add environment…</Button>}
       </div>
       <p className="max-w-[80ch] text-xs text-muted-foreground">{sayPath(environments.map((e) => e.name))}</p>
       <PrepareFirst {...page} />

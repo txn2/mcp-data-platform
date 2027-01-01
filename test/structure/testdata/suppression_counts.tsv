@@ -1,16 +1,16 @@
 # Lint suppressions in production Go (cmd, internal, pkg), by linter (#3202).
 # TestSuppressionCounts holds each count equal to the tree, and
 # `make ratchet-check` refuses one above the merge base's, so they only fall.
-#nosec	437
+#nosec	435
 bodyclose	1
 errcheck	171
 errorlint	3
 gocritic	2
 misspell	1
 nilerr	33
-nilnil	155
+nilnil	154
 revive	182
 staticcheck	2
 unparam	4
 unused	5
-wrapcheck	315
+wrapcheck	309

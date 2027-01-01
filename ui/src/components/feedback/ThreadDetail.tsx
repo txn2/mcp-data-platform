@@ -66,14 +66,16 @@ function canApplyKnowledge(me: Viewer): boolean {
 function useThreadPermissions(thread: Thread | undefined, canModerate: boolean, readOnly?: boolean) {
   const me = useAuthStore((s) => s.user);
   const isAuthor = isThreadAuthor(me, thread);
-  if (readOnly) return { isAuthor, mayModerate: false, mayChangeStatus: false, canApply: false, owns: false };
-  const mayModerate = canModerate || me?.is_admin === true || isAuthor;
+  // A topic is closed, renamed and deleted on its own page (#3597).
+  if (readOnly || thread?.project_id) return { isAuthor, mayModerate: false, mayChangeStatus: false, canApply: false, owns: false };
+  const owns = canModerate || me?.is_admin === true;
+  const mayModerate = owns || isAuthor;
   return {
     isAuthor,
     mayModerate,
     mayChangeStatus: mayModerate || thread?.permissions?.change_status === true,
     canApply: canApplyKnowledge(me),
-    owns: canModerate || me?.is_admin === true,
+    owns,
   };
 }
 
@@ -137,7 +139,7 @@ function About({ thread }: { thread: Thread }) {
   return (
     <>
       <AboutPassage thread={thread} />
-      {thread.title && <h3 className="font-semibold wrap-anywhere">{thread.title}</h3>}
+      {thread.title && !thread.project_id && <h3 className="font-semibold wrap-anywhere">{thread.title}</h3>}
       <p className="text-xs text-muted-foreground empty:hidden">
         {thread.visibility === "shared" && <b className="font-semibold">Visible to visitors with a link. </b>}
         {needsClosing(thread) && "The owner has to resolve it."}

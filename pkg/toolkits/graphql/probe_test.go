@@ -2,8 +2,13 @@ package graphql
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/txn2/mcp-data-platform/internal/connstate"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/awssig/awssigtest"
 )
 
 // An endpoint that answers proves the URL resolves and the credential was
@@ -111,5 +116,28 @@ func TestProbeConnection_SessionLoginRefused(t *testing.T) {
 	res := tk.ProbeConnection(context.Background(), "gql")
 	if res.OK || !strings.Contains(res.Detail, "could not sign in") {
 		t.Fatalf("a refused sign-in was not reported as one: %+v", res)
+	}
+}
+
+// AWS refuses a signature with an answer, so the test reads it: an endpoint that
+// answers proves nothing about the key of an aws_sigv4 connection (#3754).
+func TestProbeConnection_AWS(t *testing.T) {
+	service := &awssigtest.Service{Region: "eu-central-1", Name: "appsync", KeyID: "AKIDEXAMPLE", Secret: "a-secret-key", Then: func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"__schema":{"queryType":{"name":"Query"},"types":[]}}}`))
+	}}
+	u := &upstream{server: httptest.NewServer(service)}
+	t.Cleanup(u.server.Close)
+	for region, want := range map[string]string{"eu-central-1": "HTTP 200", "us-east-1": "aws_region is not the region"} {
+		tk := newToolkit(t, u, "", map[string]any{
+			"auth_mode": "aws_sigv4", "aws_region": region, "aws_service": "appsync", "aws_access_key_id": "AKIDEXAMPLE", "aws_secret_access_key": "a-secret-key",
+		})
+		res := tk.ProbeConnection(context.Background(), "gql")
+		if res.OK != (region == "eu-central-1") || !strings.Contains(res.Detail, want) {
+			t.Errorf("%s: %+v", region, res)
+		}
+		if seen, _ := connstate.Observed(Kind, "gql"); !res.OK && seen.State != connstate.AuthFailed {
+			t.Errorf("%s: the connection's state is %q", region, seen.State)
+		}
+		_ = tk.Close()
 	}
 }

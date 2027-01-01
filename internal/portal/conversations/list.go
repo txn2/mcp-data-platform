@@ -43,9 +43,10 @@ type Item struct {
 	New bool `json:"new"`
 }
 
-// About is the item a conversation is about.
+// About is the item a conversation is about. A topic is about its project, and
+// goes by its own title (#3597).
 type About struct {
-	Type string `json:"type" enums:"asset,collection,prompt,knowledge_page,standalone" example:"asset"`
+	Type string `json:"type" enums:"asset,collection,prompt,knowledge_page,project,standalone" example:"asset"`
 	ID   string `json:"id,omitempty" example:"ast_5QYV0K3MZ1"`
 	Name string `json:"name,omitempty" example:"Weekly sales by store"`
 	// Gone says it was deleted: the conversation can be read, not continued.
@@ -71,7 +72,7 @@ const from = `portal_threads t
 		FROM portal_thread_events e WHERE e.thread_id = t.id AND ` + said + `) s ON TRUE`
 
 const (
-	aboutName = "COALESCE(a.name, c.name, NULLIF(p.display_name, ''), p.name, k.title, '')"
+	aboutName = "COALESCE(a.name, c.name, NULLIF(p.display_name, ''), p.name, k.title, CASE WHEN t.project_id IS NOT NULL THEN t.title END, '')"
 	mustClose = "(t.requires_resolution AND " + unsettled + ")"
 	unsettled = "t.status NOT IN ('resolved', 'wont_fix')"
 	// kindWord is the word a kind is shown as, so that typing it finds it.
@@ -106,12 +107,17 @@ func yes(name string, cond sq.Sqlizer) listquery.Filter {
 // isNew is whether someone else wrote since the caller opened the thread or
 // wrote in it. To an address the directory does not hold nothing is new before
 // either.
-func (c caller) isNew() sq.Sqlizer {
+func (c caller) isNew() sq.Sqlizer { return NewTo(c.email) }
+
+// NewTo is isNew for the person at an address in lower case, in a statement that
+// reads portal_threads as t: the Discussions of a project mark a topic new by it
+// (#3597).
+func NewTo(email string) sq.Sqlizer {
 	return sq.Expr(`EXISTS (SELECT 1 FROM portal_thread_events e WHERE e.thread_id = t.id AND `+said+` AND LOWER(e.author_email) <> ?
 		AND e.created_at > COALESCE(GREATEST((SELECT r.read_at FROM portal_thread_reads r WHERE r.reader = ? AND r.thread_id = t.id),
 			(SELECT u.conversations_from FROM users u WHERE u.email = ?),
 			(SELECT max(o.created_at) FROM portal_thread_events o WHERE o.thread_id = t.id AND LOWER(o.author_email) = ?)), 'infinity'))`,
-		c.email, c.email, c.email, c.email)
+		email, email, email, email)
 }
 
 func (c caller) wrote() sq.Sqlizer {
@@ -128,7 +134,8 @@ func (c caller) visible() sq.And {
 }
 
 // itemsOf is the threads about what the caller has and what was shared with
-// them, a deleted one included, and about the knowledge pages they read.
+// them, a deleted one included, about the knowledge pages they read, and the
+// topics of the projects they open.
 func (c caller) itemsOf(ctx context.Context) sq.Sqlizer {
 	about := sq.Or{
 		sq.Expr("t.asset_id IN (SELECT portal_assets.id FROM portal_assets WHERE ?)", reachstore.AssetPredicate(c.reach)),
@@ -142,7 +149,11 @@ func (c caller) itemsOf(ctx context.Context) sq.Sqlizer {
 		}
 		about = append(about, pages)
 	}
-	return append(c.visible(), about)
+	topics := sq.And{sq.Expr("t.project_id IS NOT NULL")}
+	if opened := knowledgepage.InOpenedProject(ctx, "t.project_id"); opened != nil {
+		topics = append(topics, opened)
+	}
+	return append(c.visible(), append(about, topics))
 }
 
 // lastFirst is the order of every list, threadID what tells its rows apart, and
@@ -177,6 +188,9 @@ func (c caller) recent(ctx context.Context) listquery.SQL {
 			"new": yes("new", c.isNew()), mustFilter: yes(mustFilter, sq.Expr(mustClose)), "mine": yes("mine", c.wrote()),
 		},
 		Default: lastFirst, Tie: threadID,
+		// Every thread the caller may read is counted by what was said in it, the
+		// topics of their projects included, which is quicker run than compiled.
+		Interpreted: true,
 	}
 }
 
@@ -213,7 +227,7 @@ func (c caller) with(q sq.SelectBuilder, text string) sq.SelectBuilder {
 		excerpt = sq.Expr("COALESCE(("+firstMessage+" AND ?"+inOrder+"), ("+firstMessage+inOrder+"))", listquery.Contains(text, words))
 	}
 	return q.Columns(threadID, "t.kind", "t.status", mustClose, "t.target_type",
-		"COALESCE(t.asset_id, t.collection_id, t.prompt_id::text, t.knowledge_page_id, '')", aboutName,
+		"COALESCE(t.asset_id, t.collection_id, t.prompt_id::text, t.knowledge_page_id, t.project_id, '')", aboutName,
 		"COALESCE(a.deleted_at, c.deleted_at, k.deleted_at) IS NOT NULL", "t.author_email",
 		`COALESCE((SELECT e.rating FROM portal_thread_events e WHERE e.thread_id = t.id AND e.deleted_at IS NULL AND e.rating IS NOT NULL`+inOrder+`), 0)`,
 		// The opening message is no answer; one that was deleted is not counted.

@@ -24,7 +24,11 @@ export interface MockApp {
   attributes: { filter: string; label: string; values: string[] }[];
   failed?: Record<string, NamedMigration & { by: string; at: string }>;
   waiting?: Record<string, { id: string; question: string; by: string; at: string }>;
+  /** The promotions of its owner that an administrator allowed and nobody made yet. */
+  approved?: Record<string, { id: string; release: number; by: string; at: string }>;
   shares?: Record<string, string[]>;
+  /** Who promoted its releases, when that was not the person who is signed in. */
+  promotedBy?: string;
   /** Migrations an earlier release needs that are not applied any more. */
   missing?: NamedMigration[];
   /** A site the next move leaves where it was, "order-pages/prod". */

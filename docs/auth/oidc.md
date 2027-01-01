@@ -83,6 +83,8 @@ auth:
     role_prefix: "dp_"
 ```
 
+4. For the desktop app, each person also needs the realm role `offline_access`. See [Desktop App](../server/desktop-app.md#keycloak).
+
 ### Auth0
 
 1. Create an API in Auth0:

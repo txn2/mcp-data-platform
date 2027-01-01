@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/txn2/mcp-data-platform/internal/application"
+	"github.com/txn2/mcp-data-platform/internal/application/appgate"
 	"github.com/txn2/mcp-data-platform/internal/basedon"
 	"github.com/txn2/mcp-data-platform/internal/releasepolicy"
 )
@@ -88,6 +89,11 @@ func (m *memStore) SetEnvironmentRelease(_ context.Context, id string, mv applic
 	e, i, _ := a.EnvironmentNamed(mv.Environment)
 	if e.Release != mv.Expect {
 		return application.ErrStale
+	}
+	if mv.Spend != nil { // in the transaction of the move
+		if err := mv.Spend(context.Background(), nil); err != nil {
+			return err
+		}
 	}
 	m.runIn(a, i, mv.Number)
 	delete(m.back, id+"/"+e.Name)
@@ -198,7 +204,7 @@ func TestReleasePromoteRollbackPerEnvironment(t *testing.T) {
 	assert.Equal(t, rel.Number, a.Environments[0].Release, "dev back to the release before %d", second.Number)
 	_, err = svc.RollbackShown(ctx, admin, "shop", "dev", application.Back{Running: rel.Number})
 	require.ErrorContains(t, err, "no earlier release")
-	_, err = svc.RollbackIn(ctx, jane, "shop", "dev", 0)
+	_, err = svc.RollbackIn(ctx, jane, "shop", "prod", 0)
 	require.ErrorIs(t, err, application.ErrNotAllowed)
 }
 
@@ -467,9 +473,9 @@ func TestSetEnvironmentRules_AnAgentLoosensNothingWherePeopleRelease(t *testing.
 	agent := admin
 	agent.Agent = true
 	e := &application.Environment{Name: "prod", WhoMayRelease: releasepolicy.People, ReleasedOnly: true}
-	assert.Error(t, approved(agent, &application.Application{Name: "shop"}, e))
+	assert.Error(t, appgate.OnlyPeople(agent, &application.Application{Name: "shop"}, e))
 	e.WhoMayRelease = releasepolicy.Anyone
-	assert.NoError(t, approved(agent, &application.Application{Name: "shop"}, e), "released versions only does not decide who releases")
+	assert.NoError(t, appgate.OnlyPeople(agent, &application.Application{Name: "shop"}, e), "released versions only does not decide who releases")
 }
 
 func TestSetEnvironmentRules_RefusesNothingAndNonsense(t *testing.T) {

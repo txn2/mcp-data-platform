@@ -129,6 +129,55 @@ describe("sendFile", () => {
     expect(expired).toBe(true);
   });
 
+  describe("in Plexara Desktop (#3720)", () => {
+    afterEach(() => {
+      delete window.plexaraDesktop;
+    });
+
+    async function twice(renewed: boolean, second: number) {
+      let expired = false;
+      useAuthStore.setState({ expireSession: () => (expired = true) } as never);
+      window.plexaraDesktop = { version: 1, renewSession: async () => renewed, signIn() {}, setUnread() {}, notify() {}, onOpen() {} };
+      const statuses = [401, second];
+      const sent: FakeXHR[] = [];
+      const make = () => {
+        const xhr = new FakeXHR();
+        sent.push(xhr);
+        xhr.send = (body) => {
+          xhr.body = body;
+          queueMicrotask(() => xhr.answer(statuses.shift() ?? 0, '{"outcome":"created"}'));
+        };
+        return xhr as unknown as XMLHttpRequest;
+      };
+      const form = new FormData();
+      const got = await sendFile(form, () => {}, make);
+      return { got, sent, expired, form };
+    }
+
+    it("sends the file again when the session was renewed", async () => {
+      const { got, sent, expired, form } = await twice(true, 201);
+      expect(got).toMatchObject({ ok: true, status: 201, outcome: "created" });
+      expect(sent.map((x) => x.body)).toEqual([form, form]);
+      expect(expired).toBe(false);
+    });
+
+    it("sends it no third time, and once when nothing was renewed", async () => {
+      const refused = await twice(true, 401);
+      expect(refused.sent).toHaveLength(2);
+      expect(refused.expired).toBe(true);
+      const out = await twice(false, 201);
+      expect(out.sent).toHaveLength(1);
+      expect(out.expired).toBe(true);
+    });
+  });
+
+  it("sends nothing after it was stopped", async () => {
+    const xhr = new FakeXHR();
+    const got = await sendFile(new FormData(), () => {}, () => xhr as unknown as XMLHttpRequest, AbortSignal.abort());
+    expect(got).toEqual({ ok: false, status: 0, error: "Stopped" });
+    expect(xhr.body).toBeNull();
+  });
+
   it("reports a dropped connection as a result, not a rejection", async () => {
     const { p } = run((x) => x.onerror?.());
     expect(await p).toMatchObject({ ok: false, status: 0 });

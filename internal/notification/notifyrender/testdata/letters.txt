@@ -209,6 +209,92 @@ Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
 Privacy: https://example.com/privacy
 
+==== topic
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb started the topic “Which slate”
+
+Which slate
+
+Marcus Webb (marcus.webb@example.com) started a topic:
+
+> The dark one, or the light?
+
+View topic:
+https://portal.example.com/portal/projects/p1/discussions/th1
+
+--
+You are receiving this email because “Feedback” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== topic, reply
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb replied in “Which slate”
+
+Which slate
+
+Marcus Webb (marcus.webb@example.com) replied:
+
+> The dark one.
+
+View topic:
+https://portal.example.com/portal/projects/p1/discussions/th1
+
+--
+You are receiving this email because “Feedback” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== topic, named
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb mentioned you in “Which slate”
+
+Which slate
+
+Marcus Webb (marcus.webb@example.com) mentioned you:
+
+> @Sam Ortiz can you ask?
+
+View topic:
+https://portal.example.com/portal/projects/p1/discussions/th1
+
+--
+You are receiving this email because “Feedback” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== topic, files only
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb replied in “Which slate”
+
+Which slate
+
+Marcus Webb (marcus.webb@example.com) replied:
+
+View topic:
+https://portal.example.com/portal/projects/p1/discussions/th1
+
+--
+You are receiving this email because “Feedback” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
 ==== received
 From: Data Platform
 Subject: Your feedback was received: Weekly sales by store
@@ -1301,6 +1387,66 @@ Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms
 Privacy: https://example.com/privacy
 
+==== assigned, a work item
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb assigned “Send the survey text after the sale” to you
+
+Send the survey text after the sale
+
+Marcus Webb (marcus.webb@example.com) assigned WEB-12 in Customer survey to you.
+
+View work item:
+https://portal.example.com/portal/projects/p1/work/WEB-12
+
+--
+You are receiving this email because “Assigned to you” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-assigned
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== assigned, several
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb assigned 20 work items to you
+
+20 work items assigned to you
+
+Marcus Webb (marcus.webb@example.com) assigned 20 work items in Customer survey to you.
+
+View work items:
+https://portal.example.com/portal/projects/p1/work
+
+--
+You are receiving this email because “Assigned to you” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-assigned
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== assigned, several projects
+From: Marcus Webb via Data Platform
+Subject: Marcus Webb assigned 3 work items to you
+
+3 work items assigned to you
+
+Marcus Webb (marcus.webb@example.com) assigned 3 work items in 2 projects to you.
+
+View work items:
+https://portal.example.com/portal/work
+
+--
+You are receiving this email because “Assigned to you” is turned on in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-assigned
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
 ==== budget, a work item
 From: Data Platform
 Subject: WEB-12 has used 80% of its hours budget
@@ -1692,6 +1838,36 @@ You do not need an account. If a page asks you to sign in, you can request a sig
 --
 You are receiving this daily summary at about 7:00 AM because you selected daily emails.
 Stop these emails: https://portal.example.com/unsubscribe/token-
+Need help? Write to help@example.com
+Data Platform, run by Example Corp (https://example.com)
+Terms: https://example.com/terms
+Privacy: https://example.com/privacy
+
+==== day, topics of one project
+From: Data Platform
+Subject: 3 updates: Tuesday, December 22
+
+Tuesday, December 22
+
+3 updates to read. No action needed.
+
+Updates (3)
+- 2 comments on “Which slate”, latest from Marcus Webb
+  “What I found.”
+  View: https://portal.example.com/portal/projects/p1/discussions/th1
+- Marcus Webb replied in “Rent”
+  “What I found.”
+  View: https://portal.example.com/portal/projects/p1/discussions/th2
+- Marcus Webb replied in “Deleted since”
+  This item has been deleted.
+
+Open Inbox:
+https://portal.example.com/portal/feedback#notifications
+
+--
+You are receiving this daily summary at about 7:00 AM because you selected daily emails in your notification settings.
+Change your notification settings: https://portal.example.com/portal/settings
+Stop these emails: https://portal.example.com/unsubscribe/token-comment
 Need help? Write to help@example.com
 Data Platform, run by Example Corp (https://example.com)
 Terms: https://example.com/terms

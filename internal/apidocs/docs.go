@@ -16698,7 +16698,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention)",
+                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -16954,7 +16954,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention)",
+                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -18106,6 +18106,111 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/devices": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "As the person sees them, under every address of the person.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "List the computers a person is signed in on with the desktop app",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "An address of the person",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktop.deviceList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/people/{email}/devices/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Its sign-in cannot be renewed from then on, and what it has ends within 15 minutes. The person can sign in there again. It is recorded in the audit log as people.device_remove.",
+                "tags": [
+                    "People"
+                ],
+                "summary": "Sign a person's computer out of the desktop app",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "An address of the person",
+                        "name": "email",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The computer",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -33427,7 +33532,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "For each environment, in promotion order: who put its release there and when (moved), how many releases it is behind the environment before it, the release a promotion would bring, the environments it shares its tables with, the addresses people open it at, the last migration when it failed there (failed, without what the database said), a move by an assistant that waits for a person (waiting), and the connections its variables name. connections is null, waiting is left out and a failed migration has no name for a caller who is not the owner or an administrator. The rest of an environment is in GET /portal/applications/{app}. Readable by everyone signed in.",
+                "description": "For each environment, in promotion order: who put its release there and when (moved), how many releases it is behind the environment before it, the release a promotion would bring, the environments it shares its tables with, the addresses people open it at, the last migration when it failed there (failed, without what the database said), a move that waits for a person (waiting: an assistant's, or the owner's promotion), the promotion an administrator approved for the owner and that was not made yet (approved), and the connections its variables name. connections is null, waiting and approved are left out and a failed migration has no name for a caller who is not the owner or an administrator. The rest of an environment is in GET /portal/applications/{app}. Readable by everyone signed in.",
                 "produces": [
                     "application/json"
                 ],
@@ -33476,7 +33581,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default \u003cschema\u003e_\u003cenvironment\u003e), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators.",
+                "description": "Adds an environment after another (after; empty puts it first, and none may follow the last, which /endpoints serves). It runs no release until one is promoted or released to it. who_may_release people makes an agent's release, promote or rollback into it a person's to carry out; released_only makes it run only the script versions its release holds. On an application holding a schema it runs in a schema of its own (schema, default \u003cschema\u003e_\u003cenvironment\u003e), built from the last environment's structure with no rows and recorded at its migration version, logged in as a role granted on that schema alone; refused while the application's scripts, libraries or pending migrations name its schema or roles (see prepare). For administrators, and for the owner of an application with one environment, who puts one before it with the usual rules (#3753).",
                 "consumes": [
                     "application/json"
                 ],
@@ -33853,7 +33958,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "What POST .../promote from this environment, or POST .../rollback of it, would change, without changing anything: the migrations it applies or takes back (kept says why a rollback takes none back, shared_with that other environments use the tables so none is), the automations and pages that go to another version, the sites that move with it, and, for a rollback of the last environment, the number it is recorded as. same is true when only the number of the release changes. For administrators, who make the move.",
+                "description": "What POST .../promote from this environment, or POST .../rollback of it, would change, without changing anything: the migrations it applies or takes back (kept says why a rollback takes none back, shared_with that other environments use the tables so none is), the automations and pages that go to another version, the sites that move with it, and, for a rollback of the last environment, the number it is recorded as. same is true when only the number of the release changes. For administrators, and for the owner in the first environment of two or more, who rolls it back and asks for the promotion out of it (#3753).",
                 "produces": [
                     "application/json"
                 ],
@@ -33885,7 +33990,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "integer",
-                        "description": "For a rollback: the release to go back to; the one before by default",
+                        "description": "For a rollback: the release to go back to; the one before by default. For a promotion: the release that was approved; the one the environment runs by default",
                         "name": "release",
                         "in": "query"
                     }
@@ -33946,7 +34051,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The environment after {env} runs the release {env} runs. The migrations of that release that the next environment's schema does not have are applied to it first, and applied lists them; when one fails, nothing is promoted and the environment keeps the release it ran. The sites that call the next environment move with it. GET .../environments/{env}/preview?action=promote answers all of it before. With release, the one that was looked at, nothing is promoted when {env} runs another one now: 409 with both. While another move of the application runs: 409, and nothing is changed. For administrators.",
+                "description": "The environment after {env} runs the release {env} runs. The migrations of that release that the next environment's schema does not have are applied to it first, and applied lists them; when one fails, nothing is promoted and the environment keeps the release it ran. The sites that call the next environment move with it. GET .../environments/{env}/preview?action=promote answers all of it before. With release, the one that was looked at, nothing is promoted when {env} runs another one now: 409 with both. While another move of the application runs: 409, and nothing is changed. For administrators, and for the owner out of the first environment once an administrator approved it (#3753): with ask, a promotion nobody approved is filed in Approvals (202) and changes nothing; without it, it is refused (409 APPROVAL_REQUIRED). An approval is for one release and one environment and is used by the promotion; release names the approved one when {env} runs a newer one.",
                 "consumes": [
                     "application/json"
                 ],
@@ -33986,6 +34091,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/appsvc.Promoted"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/apphttp.promotionAsked"
                         }
                     },
                     "401": {
@@ -34031,7 +34142,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "{env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. The migrations the releases since applied are taken back when each has a down migration; one applied beside the releases never is: 422 names it, and so it does a migration the earlier release needs and the schema does not have. Right after a rollback of {env}, a second one names to_release, which is answered with the rollback that was made, or running; with neither it is refused (422), since it may be the same request sent again. With running and reverts, what the preview showed, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators.",
+                "description": "{env} runs an earlier release: to_release, or the one before the release it runs. In the last environment it is the application's rollback, recorded as a release; in another it points the environment at the earlier release. The migrations the releases since applied are taken back when each has a down migration; one applied beside the releases never is: 422 names it, and so it does a migration the earlier release needs and the schema does not have. Right after a rollback of {env}, a second one names to_release, which is answered with the rollback that was made, or running; with neither it is refused (422), since it may be the same request sent again. With running and reverts, what the preview showed, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators, and for the owner in the first environment of two or more (#3753).",
                 "consumes": [
                     "application/json"
                 ],
@@ -35317,7 +35428,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679): the problem's type ends in site-contract, sites names each and can_force is true. A site with no release to move to is refused with a type ending in site-not-ready and can_force false, since there is nothing to pin. A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators.",
+                "description": "Applies the pending migrations and pins each script's and asset's newest version; from then on endpoints, schedules, events and runs execute the pinned script version and the portal serves the pinned asset version. A coupled site part moves one step; a linked one only when move_sites names it. A release whose contract a site part's release does not accept is refused naming it unless force is set, which the release records (#2679): the problem's type ends in site-contract, sites names each and can_force is true. A site with no release to move to is refused with a type ending in site-not-ready and can_force false, since there is nothing to pin. A part that cannot be pinned or a migration that fails refuses the release and changes nothing. For administrators, and for the owner of an application with two or more environments, without force (#3753): their migrations may change and read nothing outside the schema of the first environment, a site moves only when they manage it, and the release is refused while that environment shares its schema.",
                 "consumes": [
                     "application/json"
                 ],
@@ -35542,7 +35653,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Restores the pins of to_release, or of the release before the current one, and reverts the migrations the releases since applied when each has a down migration; the rollback records which it reverted or why it reverted none. A migration applied beside the releases is never taken back: 422 names it. With running and reverts, what was looked at, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. For administrators; an agent's waits for a person where only people release (409 APPROVAL_REQUIRED).",
+                "description": "Restores the pins of to_release, or of the release before the current one, and reverts the migrations the releases since applied when each has a down migration; the rollback records which it reverted or why it reverted none. A migration applied beside the releases is never taken back: 422 names it. With running and reverts, what was looked at, nothing is rolled back when another release runs now (409) or another migration would be taken back (422). While another move of the application runs: 409, and nothing is changed. It is the rollback of the last environment, for administrators; an agent's waits for a person where only people release (409 APPROVAL_REQUIRED).",
                 "consumes": [
                     "application/json"
                 ],
@@ -46876,6 +46987,302 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/desktop/alerts": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller's choices for the alerts of Plexara Desktop, the same on all of their computers: the types that alert (of mention, assigned, comment, approval, message, share, script_run), the quiet hours with the time zone they are in, and whether an alert says what was written. A person who chose nothing has the first five, no quiet hours, and the message shown.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Read what the desktop app alerts me to",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The time zone the reader is in, which quiet hours that were never set are given in",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktopalerts.Settings"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes the caller's choices for the alerts of Plexara Desktop. A field left out stays as it is. kinds is the whole list of the types that alert. quiet is sent whole: from and to are times of day in zone, and from a time to an earlier one is over midnight. What is not alerted to is in the Inbox all the same.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Choose what the desktop app alerts me to",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The time zone the reader is in",
+                        "name": "tz",
+                        "in": "query"
+                    },
+                    {
+                        "description": "What changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/desktopalerts.Change"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktopalerts.Settings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/desktop/alerts/test": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Sends an alert to every computer on which the caller has Plexara Desktop open, whichever replica it is connected to, and names those computers. An empty list says that the app is open on none. One test is sent at a time.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Send myself a test alert",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktopalerts.Sent"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/desktop/alerts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What a computer shows of one of the caller's notifications, which the stream of live updates named. 404 when it is not to be shown now: it is somebody else's, about something the caller can no longer open, read already, of a type they turned off, or it is a quiet hour. body is empty when they have the message hidden, and title then says only who wrote.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Read an alert",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Notification",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktopalerts.Alert"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/desktop/devices": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Each computer with its own name for itself, its operating system when the app says it, when you signed in there and when it was last used, the one used last first.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "People"
+                ],
+                "summary": "List the computers you are signed in on with the desktop app",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/desktop.deviceList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/desktop/devices/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Its sign-in cannot be renewed from then on, and what it has ends within 15 minutes. The other computers and the browsers stay signed in.",
+                "tags": [
+                    "People"
+                ],
+                "summary": "Sign one of your computers out of the desktop app",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The computer",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/duplicates": {
             "get": {
                 "security": [
@@ -47472,7 +47879,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared) and every knowledge page the caller reads, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
+                "description": "Lists feedback threads across every asset, collection, and prompt the caller can view (owned or shared), every knowledge page the caller reads and the topics of every project the caller can open, most recent activity first. Each row carries the target's display label so the client can link back to it. Scoped server-side to the caller's accessible items, so it never discloses feedback on items the caller cannot see.",
                 "produces": [
                     "application/json"
                 ],
@@ -51546,6 +51953,88 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/live": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A stream of server-sent events for a page that is open. Each is a JSON object with a kind and, for some, an id, and never a text, a title or a name: the page reads what is new through the other routes. ready: the stream is open. again: something may have been missed, read what is shown again. inbox: the caller's notifications changed. discussion: something was said about the watched item named by id. alert: the desktop app alerts to the notification named by id. test: the caller sent themselves a test alert. An item that the caller cannot open can be watched and is never told of. The stream ends with the session it was opened with, and when this replica stops; open it again then. A person holds at most 12 on a replica.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "Live updates"
+                ],
+                "summary": "Follow what changes",
+                "parameters": [
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "What the page shows, as type:id, at most 20: knowledge_page:kp_1",
+                        "name": "watch",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "1: the page runs in the desktop app",
+                        "name": "app",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "With app=1, for how many seconds the page had no stream before this one: it is told of the alerts of that time, of at most five minutes",
+                        "name": "away",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/live.Event"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/log-entries": {
             "get": {
                 "security": [
@@ -53459,7 +53948,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the people who can open the given asset, collection, prompt, or knowledge page, so the comment composer only offers teammates a mention would actually reach. The caller must be able to open the target themselves.",
+                "description": "Returns the people who can open the given asset, collection, prompt, knowledge page, or project, so the comment composer only offers teammates a mention would actually reach. The caller must be able to open the target themselves.",
                 "produces": [
                     "application/json"
                 ],
@@ -53470,7 +53959,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "asset, collection, prompt, knowledge_page, or standalone",
+                        "description": "asset, collection, prompt, knowledge_page, project (for a topic of its Discussions), or standalone",
                         "name": "target_type",
                         "in": "query",
                         "required": true
@@ -53573,6 +54062,376 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/loghttp.Refusal"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-timeline/lines": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the caller was told in a time, the newest first, each once, at the time it reached them and with where it opens (#3598). kind is the category of the notification. A notification about something the caller cannot open any more is neither listed nor counted. The answer has the shape of a project's .../timeline/lines.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "My notifications, as the lines of a timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time it starts at; since the first notification when omitted",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time it ends before; the end of today when omitted",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "enum": [
+                                "share",
+                                "comment",
+                                "mention",
+                                "assigned",
+                                "budget",
+                                "approval",
+                                "alert",
+                                "script_run",
+                                "connection_auth",
+                                "review_queue",
+                                "verification",
+                                "channel",
+                                "message",
+                                "account"
+                            ],
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these kinds",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only what these people, by email, did; - is what nobody did",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in the sentence, the message, or the name of a person, an automation or a channel",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many lines, 50 when omitted and at most 2000",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "next_cursor of the page before",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone of the days, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Lines"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-timeline/offered": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The kinds and the people of every notification the caller is shown, each with how many are in the time asked for, when the first one was and the newest one before that time (#3598). planned_to is the last day ahead on which an epic they own, a work item assigned to them or a date of one of their projects is.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "What the filters of my timeline offer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time it starts at; since the first notification when omitted",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time it ends before; the end of today when omitted",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone of the days, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Offered"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-timeline/planned": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The epics the caller owns, the work items assigned to them and the dates of the projects they are on the team of, in the time (#3598), each with its project. Only what they open now is there. The filters are those of a project's Timeline.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "What is planned for me",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time it starts at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, today when omitted",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Kinds of notification: any leaves planned work out",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only what these people, by email, do or own",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in a reference, a title or a date's name",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone of the days, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/planned.Planned"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/my-timeline/table": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "How many notifications of each kind reached the caller in each piece of a time (#3598). It counts what .../lines lists. The answer has the shape of a project's .../timeline/table.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "My notifications, by kind and piece of time",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time it starts at; since the first notification when omitted",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, or the time it ends before; the end of today when omitted",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only these kinds",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only what these people, by email, did; - is what nobody did",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in the sentence, the message, or the name of a person, an automation or a channel",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "How many columns there is room for, 30 when omitted and at most 200",
+                        "name": "columns",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone days are cut in, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/timeline.Table"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     }
                 }
@@ -53739,7 +54598,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
+                "description": "Returns the calling user's Inbox notifications, newest first: the kind's sentence, actor, item, message excerpt and read state. Every notification addressed to the caller is here, whatever they chose for email and whether or not a mail server is configured; delivery state is not shown. A caller whose persona has no Feedback area is shown no notification about a feedback thread. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open. Server-side self-scoped -- the caller's address is the only recipient queried, and there is no parameter to widen it. Kept for notifications.inbox_retention_days (90 by default).",
                 "produces": [
                     "application/json"
                 ],
@@ -53750,7 +54609,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by category (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
+                        "description": "Filter by category (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account)",
                         "name": "category",
                         "in": "query"
                     },
@@ -53811,7 +54670,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read.",
+                "description": "The caller's notifications, the newest first. q searches the sentence, the message, the person, the automation and the channel. f.unread=yes keeps those not read, f.category a kind (share, comment, mention, assigned, budget, approval, alert, script_run, connection_auth, review_queue, verification, channel, message, account), f.at a time. A caller without the Feedback area is shown, and counted, nothing about a conversation. A notification about a page of a project the caller can no longer open is left out, and so is one about a budget of an item they cannot open or of figures they may not read, and one about work assigned to them that is gone or in a project they cannot open.",
                 "produces": [
                     "application/json"
                 ],
@@ -54692,6 +55551,248 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/dates": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The days and ranges the work of a project is planned around, by day (#3592), with those of the projects above it that the caller opens: each says which project it is of, and is changed there. link is the epic, the work item or the page it is about, and is left out once that is gone.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "A project's dates",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projectdate.List"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a day, or a range with its last day (Member or Lead; #3592). A last day before the first is refused, naming both. link names an epic or a work item by its reference or id, or a page by its id, all of this project. undo takes the date off again for a few minutes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Add a date to a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The date: a name of at most 120 characters and its first day are required",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projectdate.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/projectdate.Saved"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/dates/{date}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes one of the project's own dates (Member or Lead; #3592). undo puts it back for a few minutes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Delete a date of a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The date's id",
+                        "name": "date",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/planhttp.DateRemoved"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes what the body holds (Member or Lead; #3592): what is left out stays, and \"\" clears the last day, the note and the link. A date of a project above is changed there. With base_version, a change made since is refused (409) with who made it. undo puts back what it was for a few minutes, while nobody has changed it again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Change a date of a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The date's id",
+                        "name": "date",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/projectdate.Input"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/projectdate.Saved"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/basedon.Conflict"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/epics": {
             "get": {
                 "security": [
@@ -54749,7 +55850,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds an epic to the project (#3259): dated, open until it is closed, or ongoing, active with no due date and never closed. Member or Lead. The owner must be able to open the project.",
+                "description": "Adds an epic to the project (#3259): dated, open until it is closed, or ongoing, active with no due date and never closed. Either has a start date when one is given (#3591). Member or Lead. The owner must be able to open the project.",
                 "consumes": [
                     "application/json"
                 ],
@@ -57452,6 +58553,121 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/timeline/planned": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The epics and work items with a start or a due date in the time, and the dates of the project and of the projects above it that the caller opens (#3594). An epic is there too when one of its work items is. A line with no due date goes on, and one with a due date alone is a point. The filters are the Timeline's: q looks in references, titles and the names of dates, who keeps what a person does or owns, and a choice of changes other than kind=work leaves everything out. undated is how many open work items of the project have neither date, when nothing is filtered.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "What is planned on a project's Timeline",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project id",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The first day, or the time it starts at",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The last day, today when omitted",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Kinds of change; planned work is work",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Kinds of change that leave planned work out",
+                        "name": "what",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "Only what these people, by email, do or own",
+                        "name": "who",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only what failed: nothing planned",
+                        "name": "wrong",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words in a reference, a title or a date's name",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also every sub-project below",
+                        "name": "include_sub_projects",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "The time zone of the days, by name; UTC when omitted",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/planned.Planned"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/timeline/runs": {
             "get": {
                 "security": [
@@ -57666,6 +58882,692 @@ const docTemplate = `{
                 }
             }
         },
+        "/portal/projects/{id}/topics": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Starts a topic in a project's Discussions with its first message. Anyone who can open the project may, a Viewer included. The message takes files and names people and work items as every message of a discussion does. Its Leads, and whoever chose to be told of every new topic, are told, and the people the message names.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Start a topic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The topic",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/topics.NewTopic"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Topic"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/topics/following": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Whether the caller is told in their Inbox of every new topic of the project (all) or only of the topics they take part in (mine), and how many others are told of a new one. A Lead is told of every new topic until they choose otherwise, and nobody else is. A reply is told to everyone who wrote in the topic, and a message to the people it names, whatever they chose.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Read what I am told of a project's topics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Following"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Chooses whether the caller is told in their Inbox of every new topic of the project (all) or only of the topics they take part in (mine). It is each person's own choice, for one project.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Choose what I am told of a project's topics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "all or mine",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/topics.News"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Following"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/topics/list": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The topics of the project's Discussions, for whoever can open the project, a Viewer included: those that are pinned first, then the one with the newest message. q searches the title, the tags and every message. f.show keeps the open topics (open), those somebody else wrote in since the caller opened them (new), those the caller started (mine) or the closed ones (closed), and f.tag those with a tag; filters has the number of each. all is how many topics the project has. A project the caller cannot open answers as one that is not there.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the topics of a project",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Words",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "open, new, mine or closed",
+                        "name": "f.show",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "A tag",
+                        "name": "f.tag",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page, from 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Topics on a page (default 50, at most 200)",
+                        "name": "per_page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Page"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/topics/tags": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Every tag the topics of the project have, with the number of topics that have it: the most used first, then by name. They are suggested while a topic is written.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "List the tags of a project's topics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Tags"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/topics/{topic}": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "One topic of a project's Discussions with everything said in it, its files and reactions among it, the oldest first; the reply that answers it; the work items made from it; and what the caller may do. A deleted reply keeps its place without its words. Reading it marks nothing; POST /portal/threads/{id}/read does. Its messages are written, changed, deleted and reacted to by the routes of /portal/threads/{id}/events.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Read a topic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Topic ID",
+                        "name": "topic",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Whole"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Deletes a topic with its replies, for everyone in the project. A Lead of the project and an administrator may, and whoever started it. Its files stay in the project's Resources and the work items made from it stay. The answer's undo brings it back within 10 minutes, for whoever deleted it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Delete a topic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Topic ID",
+                        "name": "topic",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Changed"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Changes the title or the tags of a topic, pins it, closes it or opens it again, or marks the reply that answers it (null for none). What is left out stays. A Lead of the project and an administrator may, and whoever started the topic, who does not pin. A closed topic can be read and takes no replies, and its answer is not changed. The answer's undo takes the change back within 10 minutes, for whoever made it, as long as nobody changed the same since.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Change a topic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Topic ID",
+                        "name": "topic",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/topics.Change"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/topics.Changed"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/projects/{id}/topics/{topic}/work/{reference}": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Keeps that a work item of the same project was made from a message of the topic, which then shows it under that message and beside it. For a person who makes work items in the project: a Member, a Lead or an administrator.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Projects"
+                ],
+                "summary": "Link a work item to a topic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Topic ID",
+                        "name": "topic",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The work item, such as WEB-14",
+                        "name": "reference",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The message it was made from",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/topics.WorkLink"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/portal/projects/{id}/uses": {
             "get": {
                 "security": [
@@ -57819,7 +59721,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. A credential in the title, text, reason or a value is refused. attributes fills in the attributes the project has on for its work items.",
+                "description": "Adds a work item to an epic of the project, numbered after the project's key (#3259). Member or Lead. Blocked needs a reason, Closed an outcome; the assignee must be able to open the project. start is the day work begins and due the day it is due, start not after due (#3591). A credential in the title, text, reason or a value is refused. attributes fills in the attributes the project has on for its work items.",
                 "consumes": [
                     "application/json"
                 ],
@@ -58483,7 +60385,7 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "csv",
-                        "description": "late, today, 7d, 30d or none; the first four hold open items only",
+                        "description": "late, today, 7d, 30d, none or undated (no start date either); all but none hold open items only",
                         "name": "f.due",
                         "in": "query"
                     },
@@ -58632,7 +60534,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, due date, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, due date, sub-project, title and text. Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed or dated and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, due date or epic is in the project's Timeline. attributes sets the values of the groups the project has on for it, checked by their types; the Timeline names each attribute changed and never its value. An archived work item is refused until a Lead restores it (#3575).",
+                "description": "Changes the epic or work item ref names (#3259): a work item's state, reason, outcome, assignee, start and due dates, epic, place in its column (rank, or before or after another item), title and text; an epic's status, owner, start and due dates, sub-project, title and text. A start after the due date is refused; both dates sent together are one change (#3591). Member or Lead: a Viewer is refused. Every change raises version; one sent with a base_version that is no longer current is refused with 409, saying who changed it since and what they changed. Blocked needs a reason and Closed an outcome; an ongoing epic is never closed and has no due date, and a project keeps one active; a dated epic closes with no open work in it; an item moves only between epics of its project. move_open_to closes or archives an epic with its open work items moved to another one, as one change: open is the number of them the caller was shown, and when there are more or fewer now nothing is changed (409); moved names them in the answer. Each change of state, assignee, owner, dates or epic is in the project's Timeline. attributes sets the values of the groups the project has on for it, checked by their types; the Timeline names each attribute changed and never its value. An archived work item is refused until a Lead restores it (#3575).",
                 "consumes": [
                     "application/json"
                 ],
@@ -77502,7 +79404,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.",
+                "description": "Lists feedback threads scoped to a single target (asset_id, collection_id, prompt_id, knowledge_page_id, project_id for the topics of a project, or target_type=standalone). Standalone threads and knowledge-page threads are visible to any authenticated user; other object threads require view access to the target. The MCP tool manage_feedback lists through this route with action=list and a target.",
                 "produces": [
                     "application/json"
                 ],
@@ -77551,6 +79453,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Knowledge page target id",
                         "name": "knowledge_page_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Project whose topics are listed, for whoever can open it",
+                        "name": "project_id",
                         "in": "query"
                     },
                     {
@@ -77890,7 +79798,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The feedback threads about the caller's assets, collections and prompts, the ones shared with them, and the knowledge pages they read; General posts are not among them. The one written in last comes first. q searches every message, the names of the people who wrote, the name of the item and the kind. f.new=yes keeps those someone else wrote in since the caller last opened them, f.must=yes those somebody must still close, f.mine=yes those the caller wrote in; filters has the number of each. A thread about a deleted item stays, with about.gone.",
+                "description": "The feedback threads about the caller's assets, collections and prompts, the ones shared with them, the knowledge pages they read, and the topics of the projects they can open; General posts are not among them. The one written in last comes first. q searches every message, the names of the people who wrote, the name of the item and the kind. f.new=yes keeps those someone else wrote in since the caller last opened them, f.must=yes those somebody must still close, f.mine=yes those the caller wrote in; filters has the number of each. A thread about a deleted item stays, with about.gone.",
                 "produces": [
                     "application/json"
                 ],
@@ -78093,7 +80001,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Everything attached to the discussion of a project's epic, work item or page that is still there and the caller can open, the newest first, each once. A file stays when the comment it came with is deleted. folder is where the discussion's files are kept in the project's library, work_key starts the numbers of its work items, and leads says that the caller may delete what others wrote there. A page of no project answers 404.",
+                "description": "Everything attached to the discussion of a project's epic, work item or page, or with project_id in the topics of a project, that is still there and the caller can open, the newest first, each once. A file stays when the comment it came with is deleted. folder is where the discussion's files are kept in the project's library, work_key starts the numbers of its work items, and leads says that the caller may delete what others wrote there. A page of no project answers 404.",
                 "produces": [
                     "application/json"
                 ],
@@ -78106,8 +80014,13 @@ const docTemplate = `{
                         "type": "string",
                         "description": "The page, work item or epic, by id",
                         "name": "knowledge_page_id",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "In its place, the project whose topics' files are listed",
+                        "name": "project_id",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -78380,7 +80293,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation.",
+                "description": "Changes a thread's status, requires_resolution, or visibility. A status change records a timeline event, and its notice reaches the thread's author and participants who can open it when the 10-minute undo window closes; status_notice says who it reaches and when, and undo takes it back until then. With after, the id of the newest event the caller has read, a change somebody else made since refuses it with 409. Allowed for the thread author, target owner/editor, or an admin; on a page of a project everybody who can open it resolves and reopens a thread, and only its author, a lead or an administrator changes the rest; on a General thread a person on the General feedback list changes its status and nothing else. validation_state is refused: it is asked for with POST .../validation-request and answered with POST .../validation. A topic of a project is changed with PATCH /portal/projects/{id}/topics/{topic}, and refused here with 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -78634,7 +80547,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:\u003cid\u003e), is attached the same way without being listed. Anywhere else attachments answers 400.",
+                "description": "Appends a conversational event (comment, rating, approval, rejection) to a thread, its text at most 20,000 characters. A comment by someone other than the thread's author makes an open thread answered, unless it must be closed (requires_resolution): that one stays open. A topic of a project stays open too, and one that is closed refuses a message with 409. With after, the id of the newest event the writer has read, a message somebody else wrote since refuses it with 409: its body is that event, and sending without after writes the message beside it. The text is Markdown with format=markdown; without format it reads as plain text on an epic or a work item. On a page of a project attachments takes at most 20 files, as resource ids or references the caller can open: one of the project's own library stays where it is, one from elsewhere is copied into the discussion's folder and scanned. A picture that stands in the text, ![name](mcp:resource:\u003cid\u003e), is attached the same way without being listed. Anywhere else attachments answers 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -78719,7 +80632,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.",
+                "description": "Deletes a message. Its author, the target's owner or editor, and an administrator may delete one; on a page of a project its author, a lead and an administrator. Its files stay in Resources: files_kept says how many the message had. Only comment events can be deleted. The thread shows the message as deleted in its place and no route returns its text; deleting the opening message of a thread nothing else followed deletes the thread. The first message of a topic answers 409: it is deleted with its topic. The answer's undo brings it back within 10 minutes, for whoever deleted it; a notification about it stays without its words.",
                 "produces": [
                     "application/json"
                 ],
@@ -79081,7 +80994,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates a pending insight from a feedback thread and links the thread to it. Requires apply_knowledge access.",
+                "description": "Creates a pending insight from a feedback thread and links the thread to it. Requires apply_knowledge access. A topic of a project answers 400.",
                 "consumes": [
                     "application/json"
                 ],
@@ -79299,7 +81212,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told when the 10 minutes in which undo takes the request back are over. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. The MCP tool manage_feedback asks through this route with action=request_validation.",
+                "description": "Asks a thread's author to confirm it was resolved correctly: the thread waits on their validation, is listed in their Inbox under Waiting on you as a validation, and they are told when the 10 minutes in which undo takes the request back are over. Allowed for anyone who may change the thread's status other than its author (its target's owner or editor, an administrator, or on a General thread a person on the General feedback list). Refused when the author can no longer open the thread's target. A topic of a project answers 400. The MCP tool manage_feedback asks through this route with action=request_validation.",
                 "produces": [
                     "application/json"
                 ],
@@ -79327,6 +81240,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/feedbackapi.threadView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
                     },
                     "401": {
@@ -81566,7 +83485,7 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "csv",
-                        "description": "late, today, 7d, 30d or none",
+                        "description": "late, today, 7d, 30d, none or undated",
                         "name": "f.due",
                         "in": "query"
                     },
@@ -81742,7 +83661,7 @@ const docTemplate = `{
                             "type": "string"
                         },
                         "collectionFormat": "csv",
-                        "description": "late, today, 7d, 30d or none",
+                        "description": "late, today, 7d, 30d, none or undated",
                         "name": "f.due",
                         "in": "query"
                     },
@@ -95103,10 +97022,27 @@ const docTemplate = `{
         "apphttp.promoteRequest": {
             "type": "object",
             "properties": {
+                "ask": {
+                    "description": "Ask files a request in Approvals when the promotion waits for an\nadministrator, and Reason is what they read with it.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "reason": {
+                    "type": "string",
+                    "example": "The stores need the photos on Monday."
+                },
                 "release": {
-                    "description": "Release is the one {env} ran when it was looked at. When it runs another\none now, nothing is promoted. Without it, what {env} runs is promoted.",
+                    "description": "Release is the one {env} ran when it was looked at. When it runs another\none now, nothing is promoted. Without it, what {env} runs is promoted.\nThe owner may name the one that an administrator approved.",
                     "type": "integer",
                     "example": 8
+                }
+            }
+        },
+        "apphttp.promotionAsked": {
+            "type": "object",
+            "properties": {
+                "waiting": {
+                    "$ref": "#/definitions/apphttp.waitingRequest"
                 }
             }
         },
@@ -95305,6 +97241,19 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/application.Variable"
                     }
+                }
+            }
+        },
+        "apphttp.waitingRequest": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "apr_1f3a..."
+                },
+                "question": {
+                    "type": "string",
+                    "example": "The owner of the application asks to promote release 8 of application store from dev to prod, which runs release 6 now."
                 }
             }
         },
@@ -96259,6 +98208,26 @@ const docTemplate = `{
                 }
             }
         },
+        "apppages.approvedMove": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string",
+                    "example": "admin@example.com"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "apr_1f3a..."
+                },
+                "release": {
+                    "type": "integer",
+                    "example": 15
+                }
+            }
+        },
         "apppages.available": {
             "type": "object",
             "properties": {
@@ -96325,6 +98294,14 @@ const docTemplate = `{
                     },
                     "example": [
                         "https://order-system.pages.example.com"
+                    ]
+                },
+                "approved": {
+                    "description": "Approved is the promotion into this environment that an administrator\napproved and that was not made yet, for the owner who asked (#3753).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/apppages.approvedMove"
+                        }
                     ]
                 },
                 "before": {
@@ -98421,7 +100398,7 @@ const docTemplate = `{
                     }
                 },
                 "decided_by": {
-                    "description": "DecidedBy is how a person let an agent's promote go ahead (#2968),\nempty when no decision was needed.",
+                    "description": "DecidedBy is how a person let the promote go ahead (#2968, #3753),\nempty when no decision was needed.",
                     "type": "string"
                 },
                 "from": {
@@ -110784,6 +112761,7 @@ const docTemplate = `{
                         "collection",
                         "prompt",
                         "knowledge_page",
+                        "project",
                         "standalone"
                     ],
                     "example": "asset"
@@ -111690,7 +113668,7 @@ const docTemplate = `{
                     "example": "as_5QYV0K3MZ1"
                 },
                 "kind": {
-                    "description": "Kind is asset, collection, prompt, resource, site, knowledge_page,\nthread, automation, connection or approval.",
+                    "description": "Kind is asset, collection, prompt, resource, site, knowledge_page,\nproject, thread, automation, connection or approval.",
                     "type": "string",
                     "example": "asset"
                 },
@@ -112108,6 +114086,148 @@ const docTemplate = `{
                 "reason": {
                     "type": "string",
                     "example": "no_answer"
+                }
+            }
+        },
+        "desktop.Device": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "q1ZxS0f3m9Vb2LrT8uYw4A"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the computer's own name for itself, which comes from outside.",
+                    "type": "string",
+                    "example": "Sarah-MacBook-Pro"
+                },
+                "signed_in_at": {
+                    "type": "string"
+                },
+                "system": {
+                    "description": "System is macOS, Windows or Linux, and empty when the app did not say.",
+                    "type": "string",
+                    "example": "macOS"
+                }
+            }
+        },
+        "desktop.deviceList": {
+            "type": "object",
+            "properties": {
+                "devices": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/desktop.Device"
+                    }
+                }
+            }
+        },
+        "desktopalerts.Alert": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "description": "Body is what was written, empty for a person who has it hidden.",
+                    "type": "string",
+                    "example": "Can you check the third table?"
+                },
+                "id": {
+                    "description": "ID is the notification's, by which a computer shows it once.",
+                    "type": "string",
+                    "example": "18342"
+                },
+                "path": {
+                    "description": "Path is the page of this portal it opens.",
+                    "type": "string",
+                    "example": "/portal/feedback#notifications"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Dana Park mentioned you on “Quarterly numbers”"
+                }
+            }
+        },
+        "desktopalerts.Change": {
+            "type": "object",
+            "properties": {
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "quiet": {
+                    "$ref": "#/definitions/desktopalerts.Quiet"
+                },
+                "show_message": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "desktopalerts.Quiet": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "description": "From and To are times of day on the clock of Zone. From a time to an earlier\none is over midnight; the same time twice is no time.",
+                    "type": "string",
+                    "example": "19:00"
+                },
+                "on": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "to": {
+                    "type": "string",
+                    "example": "07:30"
+                },
+                "zone": {
+                    "description": "Zone is the time zone, as America/Chicago.",
+                    "type": "string",
+                    "example": "America/Chicago"
+                }
+            }
+        },
+        "desktopalerts.Sent": {
+            "type": "object",
+            "properties": {
+                "sent_to": {
+                    "description": "SentTo is empty when the app is open on none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Dana-MacBook-Pro"
+                    ]
+                }
+            }
+        },
+        "desktopalerts.Settings": {
+            "type": "object",
+            "properties": {
+                "kinds": {
+                    "description": "Kinds is the types the app alerts to.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "mention",
+                        "assigned",
+                        "comment",
+                        "approval",
+                        "message"
+                    ]
+                },
+                "quiet": {
+                    "$ref": "#/definitions/desktopalerts.Quiet"
+                },
+                "show_message": {
+                    "description": "ShowMessage is off when an alert says who wrote and not what.",
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -114392,7 +116512,7 @@ const docTemplate = `{
                     "example": "evt_01HK7R8Z"
                 },
                 "attachments": {
-                    "description": "Attachments are the files of a message on a page of a project (#3595): the\nids or references (mcp:resource:\u003cid\u003e) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
+                    "description": "Attachments are the files of a message on a page of a project (#3595), or\nin one of its topics: the ids or references (mcp:resource:\u003cid\u003e) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -114551,7 +116671,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "attachments": {
-                    "description": "Attachments are the files of a message on a page of a project (#3595): the\nids or references (mcp:resource:\u003cid\u003e) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
+                    "description": "Attachments are the files of a message on a page of a project (#3595), or\nin one of its topics: the ids or references (mcp:resource:\u003cid\u003e) of resources the writer can open. One\nof another library is copied into the discussion's folder of the project.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -114786,6 +116906,9 @@ const docTemplate = `{
                 "anchor": {
                     "type": "object"
                 },
+                "answer_event_id": {
+                    "type": "string"
+                },
                 "asset_id": {
                     "type": "string"
                 },
@@ -114819,6 +116942,12 @@ const docTemplate = `{
                 "knowledge_page_id": {
                     "type": "string"
                 },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "project_id": {
+                    "type": "string"
+                },
                 "prompt_id": {
                     "type": "string"
                 },
@@ -114836,6 +116965,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/threads.StatusTold"
                         }
                     ]
+                },
+                "tags": {
+                    "description": "Tags, Pinned and AnswerEventID are a topic's: its tags, whether it stands\nfirst in its project's list, and the reply that was marked as the answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "target_type": {
                     "type": "string",
@@ -114875,6 +117011,9 @@ const docTemplate = `{
                 "anchor": {
                     "type": "object"
                 },
+                "answer_event_id": {
+                    "type": "string"
+                },
                 "asset_id": {
                     "type": "string"
                 },
@@ -114911,6 +117050,12 @@ const docTemplate = `{
                 "permissions": {
                     "$ref": "#/definitions/feedbackapi.threadPermissions"
                 },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "project_id": {
+                    "type": "string"
+                },
                 "prompt_id": {
                     "type": "string"
                 },
@@ -114920,6 +117065,13 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "open"
+                },
+                "tags": {
+                    "description": "Tags, Pinned and AnswerEventID are a topic's: its tags, whether it stands\nfirst in its project's list, and the reply that was marked as the answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "target_type": {
                     "type": "string",
@@ -114994,6 +117146,9 @@ const docTemplate = `{
                 "anchor": {
                     "type": "object"
                 },
+                "answer_event_id": {
+                    "type": "string"
+                },
                 "asset_id": {
                     "type": "string"
                 },
@@ -115027,6 +117182,12 @@ const docTemplate = `{
                 "knowledge_page_id": {
                     "type": "string"
                 },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "project_id": {
+                    "type": "string"
+                },
                 "prompt_id": {
                     "type": "string"
                 },
@@ -115036,6 +117197,13 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "open"
+                },
+                "tags": {
+                    "description": "Tags, Pinned and AnswerEventID are a topic's: its tags, whether it stands\nfirst in its project's list, and the reply that was marked as the answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "target_type": {
                     "type": "string",
@@ -122002,6 +124170,17 @@ const docTemplate = `{
                 }
             }
         },
+        "live.Event": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                }
+            }
+        },
         "logdef.Budget": {
             "type": "object",
             "properties": {
@@ -124930,6 +127109,14 @@ const docTemplate = `{
                     "description": "Team is how many lines the project's own team has, a persona being one,\nas its page lists them: the number beside Team (#3316, #3327).",
                     "type": "integer",
                     "example": 6
+                },
+                "topics": {
+                    "description": "Topics is left out for a reader who does not read discussions (#3597).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectlist.Topics"
+                        }
+                    ]
                 },
                 "updated_at": {
                     "type": "string"
@@ -128611,6 +130798,142 @@ const docTemplate = `{
                         "other"
                     ],
                     "example": "mistakes"
+                }
+            }
+        },
+        "planhttp.DateRemoved": {
+            "type": "object",
+            "properties": {
+                "undo": {
+                    "$ref": "#/definitions/undo.Ticket"
+                }
+            }
+        },
+        "planned.Counts": {
+            "type": "object",
+            "properties": {
+                "closed": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 8
+                }
+            }
+        },
+        "planned.Line": {
+            "type": "object",
+            "properties": {
+                "assignee": {
+                    "description": "Assignee is who does a work item, or owns an epic.",
+                    "type": "string",
+                    "example": "dana@example.com"
+                },
+                "closed": {
+                    "type": "boolean"
+                },
+                "counts": {
+                    "description": "Counts is how many work items an epic has.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/planned.Counts"
+                        }
+                    ]
+                },
+                "due": {
+                    "type": "string",
+                    "example": "2027-02-05"
+                },
+                "epic": {
+                    "description": "Epic is the epic of a work item.",
+                    "type": "string",
+                    "example": "kp_51b2"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "kp_9a10"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "epic",
+                        "work_item"
+                    ],
+                    "example": "work_item"
+                },
+                "late": {
+                    "description": "Late is one that is open after its due date.",
+                    "type": "boolean"
+                },
+                "ongoing": {
+                    "description": "Ongoing is an epic without an end, and Closed one that is closed.",
+                    "type": "boolean"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/portal/projects/prj_7c1f/work/WEB-42"
+                },
+                "project": {
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Harbor Street"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-42"
+                },
+                "start": {
+                    "type": "string",
+                    "example": "2027-02-01"
+                },
+                "state": {
+                    "description": "State is a work item's.",
+                    "type": "string",
+                    "enum": [
+                        "backlog",
+                        "todo",
+                        "blocked",
+                        "closed"
+                    ],
+                    "example": "todo"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Order the tills"
+                }
+            }
+        },
+        "planned.Planned": {
+            "type": "object",
+            "properties": {
+                "dates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projectdate.Date"
+                    }
+                },
+                "lines": {
+                    "description": "Lines is the epics and then the work items, each by the day it starts. An\nepic is there with its work items when it has no day in the time itself.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/planned.Line"
+                    }
+                },
+                "undated": {
+                    "description": "Undated is how many open work items have no date at all, of the project and\nof those below it when they were asked for.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "undated_in": {
+                    "description": "UndatedIn is the projects those items are in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -133583,6 +135906,182 @@ const docTemplate = `{
                 }
             }
         },
+        "projectdate.Date": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "description": "First is the day, or the first of several, and Last the last of several.",
+                    "type": "string",
+                    "example": "2027-02-01"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "dat_7c1f02aa91"
+                },
+                "last": {
+                    "type": "string",
+                    "example": "2027-02-05"
+                },
+                "link": {
+                    "description": "Link is what it is about, left out for nothing and for what is gone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectdate.Link"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Opening day"
+                },
+                "note": {
+                    "type": "string",
+                    "example": "Nothing is delivered in these days."
+                },
+                "project": {
+                    "description": "Project is the project it is of, where it is changed.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Harbor Street"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "projectdate.Input": {
+            "type": "object",
+            "properties": {
+                "base_version": {
+                    "description": "BaseVersion is the version the change began from; 0 is not checked.",
+                    "type": "integer",
+                    "example": 3
+                },
+                "first": {
+                    "type": "string",
+                    "example": "2027-02-01"
+                },
+                "last": {
+                    "type": "string",
+                    "example": "2027-02-05"
+                },
+                "link": {
+                    "description": "Link is an epic or a work item by its reference or id, or a page by its\nid. The kind may stand before it, as in epic:\u003cid\u003e.",
+                    "type": "string",
+                    "example": "WEB-3"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Opening day"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "restore": {
+                    "description": "Restore also changes a date the caller deleted in the last ten minutes: it\nis put back with the change, whatever version that began from.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "projectdate.Link": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "example": "kp_01HK7R8Z"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "epic",
+                        "work_item",
+                        "page"
+                    ],
+                    "example": "epic"
+                },
+                "path": {
+                    "type": "string",
+                    "example": "/portal/projects/prj_7c1f/work/WEB-3"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-3"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Fit out the store"
+                }
+            }
+        },
+        "projectdate.List": {
+            "type": "object",
+            "properties": {
+                "can_write": {
+                    "description": "CanWrite is a reader who adds and changes the project's own.",
+                    "type": "boolean"
+                },
+                "dates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/projectdate.Date"
+                    }
+                }
+            }
+        },
+        "projectdate.Saved": {
+            "type": "object",
+            "properties": {
+                "first": {
+                    "description": "First is the day, or the first of several, and Last the last of several.",
+                    "type": "string",
+                    "example": "2027-02-01"
+                },
+                "id": {
+                    "type": "string",
+                    "example": "dat_7c1f02aa91"
+                },
+                "last": {
+                    "type": "string",
+                    "example": "2027-02-05"
+                },
+                "link": {
+                    "description": "Link is what it is about, left out for nothing and for what is gone.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/projectdate.Link"
+                        }
+                    ]
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Opening day"
+                },
+                "note": {
+                    "type": "string",
+                    "example": "Nothing is delivered in these days."
+                },
+                "project": {
+                    "description": "Project is the project it is of, where it is changed.",
+                    "type": "string",
+                    "example": "prj_7c1f"
+                },
+                "project_name": {
+                    "type": "string",
+                    "example": "Harbor Street"
+                },
+                "undo": {
+                    "$ref": "#/definitions/undo.Ticket"
+                },
+                "version": {
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
         "projecteventwire.Automation": {
             "type": "object",
             "properties": {
@@ -133861,6 +136360,10 @@ const docTemplate = `{
                     "description": "Owner is the caller when left out.",
                     "type": "string"
                 },
+                "start": {
+                    "type": "string",
+                    "example": "2027-01-04"
+                },
                 "text": {
                     "type": "string"
                 },
@@ -133917,7 +136420,6 @@ const docTemplate = `{
                     "example": "Waiting on the vendor's API key"
                 },
                 "due": {
-                    "description": "Both.",
                     "type": "string",
                     "example": "2027-01-15"
                 },
@@ -133949,6 +136451,11 @@ const docTemplate = `{
                     "description": "Ref is the item's id, or its reference when one project has it.",
                     "type": "string",
                     "example": "kp_9a10..."
+                },
+                "start": {
+                    "description": "Both. Sent together, the two dates are one change (#3591).",
+                    "type": "string",
+                    "example": "2027-01-04"
                 },
                 "state": {
                     "description": "A work item's.",
@@ -134015,6 +136522,10 @@ const docTemplate = `{
                 },
                 "outcome": {
                     "type": "string"
+                },
+                "start": {
+                    "type": "string",
+                    "example": "2026-12-14"
                 },
                 "state": {
                     "type": "string",
@@ -134131,7 +136642,7 @@ const docTemplate = `{
                     "example": "2027-01-15"
                 },
                 "history": {
-                    "description": "History is each change of status, owner and due date, oldest first,\nread with one epic and never in a list.",
+                    "description": "History is each change of status, owner and dates, oldest first,\nread with one epic and never in a list.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -134193,6 +136704,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/linkfilter.RowAttribute"
                     }
+                },
+                "start": {
+                    "description": "Start is the day work on it begins (#3591), which an ongoing epic has too.",
+                    "type": "string",
+                    "example": "2027-01-04"
                 },
                 "status": {
                     "type": "string",
@@ -134282,7 +136798,7 @@ const docTemplate = `{
                     "example": "Survey launch"
                 },
                 "history": {
-                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
+                    "description": "History is each change of state, assignee, dates, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -134336,6 +136852,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/linkfilter.RowAttribute"
                     }
+                },
+                "start": {
+                    "description": "Start is the day work on it begins (#3591): what is late is Due alone.",
+                    "type": "string",
+                    "example": "2026-12-14"
                 },
                 "state": {
                     "type": "string",
@@ -134522,7 +137043,6 @@ const docTemplate = `{
                     "example": "Waiting on the vendor's API key"
                 },
                 "due": {
-                    "description": "Both.",
                     "type": "string",
                     "example": "2027-01-15"
                 },
@@ -134549,6 +137069,11 @@ const docTemplate = `{
                 "rank": {
                     "description": "Rank places a work item in its column; before and after place it\nbeside another item of its project, by reference.",
                     "type": "number"
+                },
+                "start": {
+                    "description": "Both. Sent together, the two dates are one change (#3591).",
+                    "type": "string",
+                    "example": "2027-01-04"
                 },
                 "state": {
                     "description": "A work item's.",
@@ -134832,6 +137357,19 @@ const docTemplate = `{
                     "description": "Version names the project's name, purpose, status and place. A change\nthat sends it in If-Match is refused when somebody else changed one of\nthem since (#3328).",
                     "type": "string",
                     "example": "9f86d081884c7d65"
+                }
+            }
+        },
+        "projectlist.Topics": {
+            "type": "object",
+            "properties": {
+                "new": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "open": {
+                    "type": "integer",
+                    "example": 12
                 }
             }
         },
@@ -156102,6 +158640,9 @@ const docTemplate = `{
                 "anchor": {
                     "type": "object"
                 },
+                "answer_event_id": {
+                    "type": "string"
+                },
                 "asset_id": {
                     "type": "string"
                 },
@@ -156135,6 +158676,12 @@ const docTemplate = `{
                 "knowledge_page_id": {
                     "type": "string"
                 },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "project_id": {
+                    "type": "string"
+                },
                 "prompt_id": {
                     "type": "string"
                 },
@@ -156144,6 +158691,13 @@ const docTemplate = `{
                 "status": {
                     "type": "string",
                     "example": "open"
+                },
+                "tags": {
+                    "description": "Tags, Pinned and AnswerEventID are a topic's: its tags, whether it stands\nfirst in its project's list, and the reply that was marked as the answer.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "target_type": {
                     "type": "string",
@@ -156406,6 +158960,10 @@ const docTemplate = `{
                     "type": "string",
                     "example": "/portal/sites/acme-preview/releases/14"
                 },
+                "planned": {
+                    "description": "Planned marks work or a date that is ahead, At its next day (#3594).",
+                    "type": "boolean"
+                },
                 "portal_url": {
                     "type": "string"
                 },
@@ -156523,6 +159081,10 @@ const docTemplate = `{
                 "what": {
                     "type": "string",
                     "example": "due"
+                },
+                "whole": {
+                    "description": "Whole is a line whose sentence says who did it itself, as a notification's\ndoes (#3598).",
+                    "type": "boolean"
                 },
                 "wrong": {
                     "description": "Wrong marks failed runs and what was rolled back.",
@@ -156661,6 +159223,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/timeline.Count"
                     }
+                },
+                "planned_to": {
+                    "description": "PlannedTo is the last day after today that something is planned for (#3594).",
+                    "type": "string",
+                    "example": "2027-03-01"
                 },
                 "runs_kept_days": {
                     "description": "RunsKeptDays is how long a run is kept; before that there are none.",
@@ -157562,6 +160129,390 @@ const docTemplate = `{
                     "description": "Persona runs the tool with the rights of one persona. Empty is the\nadministrator's own access.",
                     "type": "string",
                     "example": "analyst"
+                }
+            }
+        },
+        "topics.Can": {
+            "type": "object",
+            "properties": {
+                "change": {
+                    "description": "Change is for the Leads and whoever started it: its title and tags, whether\nit is closed, which reply answers it, and deleting it.",
+                    "type": "boolean"
+                },
+                "pin": {
+                    "description": "Pin is for the Leads of the project.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "topics.Change": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "description": "Answer is the id of the reply that answers the topic, null or \"\" for none.",
+                    "type": "string",
+                    "example": "evt_5QYV0K3MZ1"
+                },
+                "closed": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "pinned": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "booking"
+                    ]
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Parking at Old Mill"
+                }
+            }
+        },
+        "topics.Changed": {
+            "type": "object",
+            "properties": {
+                "undo": {
+                    "$ref": "#/definitions/undo.Ticket"
+                }
+            }
+        },
+        "topics.Following": {
+            "type": "object",
+            "properties": {
+                "news": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "mine"
+                    ],
+                    "example": "all"
+                },
+                "others": {
+                    "type": "integer",
+                    "example": 4
+                }
+            }
+        },
+        "topics.NewTopic": {
+            "type": "object",
+            "properties": {
+                "attachments": {
+                    "description": "Attachments are the ids or the references of files in the resource library.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "3f0c9a52d1e84b7a"
+                    ]
+                },
+                "body": {
+                    "description": "Body is the first message.",
+                    "type": "string",
+                    "example": "The car park next door closes on January 1. What do we write on the page?"
+                },
+                "format": {
+                    "description": "Format is how the message is read, markdown or plain.",
+                    "type": "string",
+                    "enum": [
+                        "markdown",
+                        "plain"
+                    ],
+                    "example": "markdown"
+                },
+                "tags": {
+                    "description": "Tags are free words, at most 10.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "booking"
+                    ]
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Parking at Old Mill"
+                }
+            }
+        },
+        "topics.News": {
+            "type": "object",
+            "properties": {
+                "news": {
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "mine"
+                    ],
+                    "example": "all"
+                }
+            }
+        },
+        "topics.Page": {
+            "type": "object",
+            "properties": {
+                "all": {
+                    "description": "All is how many there are without the search and the filters.",
+                    "type": "integer",
+                    "example": 310
+                },
+                "capped": {
+                    "description": "Capped says that more match than Total, which is where counting stopped.",
+                    "type": "boolean"
+                },
+                "filters": {
+                    "description": "Filters are the values of each filter, the most frequent first.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/definitions/listquery.Value"
+                        }
+                    }
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/topics.Topic"
+                    }
+                },
+                "page": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "per_page": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "total": {
+                    "description": "Total is how many items match.",
+                    "type": "integer",
+                    "example": 42
+                }
+            }
+        },
+        "topics.SaidBy": {
+            "type": "object",
+            "properties": {
+                "assistant": {
+                    "description": "Assistant is set where an assistant wrote it for them.",
+                    "type": "boolean"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string",
+                    "example": "dana@example.com"
+                }
+            }
+        },
+        "topics.Tags": {
+            "type": "object",
+            "properties": {
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/listquery.Value"
+                    }
+                }
+            }
+        },
+        "topics.Topic": {
+            "type": "object",
+            "properties": {
+                "answered": {
+                    "description": "Answered is set where one of the replies was marked as the answer.",
+                    "type": "boolean"
+                },
+                "closed": {
+                    "description": "Closed is set once it is closed: it can be read then, and not answered.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/topics.SaidBy"
+                        }
+                    ]
+                },
+                "excerpt": {
+                    "description": "Excerpt is how the first message starts, in one line and without its\nformatting.",
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files counts each file of its messages once.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_5QYV0K3MZ1"
+                },
+                "last": {
+                    "description": "Last is the last reply, left out where there is none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/topics.SaidBy"
+                        }
+                    ]
+                },
+                "new": {
+                    "description": "New says somebody else wrote in it since the caller opened it last.",
+                    "type": "boolean"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "replies": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "started": {
+                    "$ref": "#/definitions/topics.SaidBy"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "booking"
+                    ]
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Parking at Old Mill"
+                }
+            }
+        },
+        "topics.Whole": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "description": "Answer is the reply that answers it.",
+                    "type": "string",
+                    "example": "evt_5QYV0K3MZ1"
+                },
+                "answered": {
+                    "description": "Answered is set where one of the replies was marked as the answer.",
+                    "type": "boolean"
+                },
+                "can": {
+                    "$ref": "#/definitions/topics.Can"
+                },
+                "closed": {
+                    "description": "Closed is set once it is closed: it can be read then, and not answered.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/topics.SaidBy"
+                        }
+                    ]
+                },
+                "events": {
+                    "description": "Events are the first message, the replies, and when it was closed and\nopened again, the oldest first. A deleted reply keeps its place without its\nwords.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/threads.ThreadEvent"
+                    }
+                },
+                "excerpt": {
+                    "description": "Excerpt is how the first message starts, in one line and without its\nformatting.",
+                    "type": "string"
+                },
+                "files": {
+                    "description": "Files counts each file of its messages once.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "id": {
+                    "type": "string",
+                    "example": "thr_5QYV0K3MZ1"
+                },
+                "last": {
+                    "description": "Last is the last reply, left out where there is none.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/topics.SaidBy"
+                        }
+                    ]
+                },
+                "new": {
+                    "description": "New says somebody else wrote in it since the caller opened it last.",
+                    "type": "boolean"
+                },
+                "pinned": {
+                    "type": "boolean"
+                },
+                "replies": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "started": {
+                    "$ref": "#/definitions/topics.SaidBy"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "booking"
+                    ]
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Parking at Old Mill"
+                },
+                "work": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/topics.Work"
+                    }
+                }
+            }
+        },
+        "topics.Work": {
+            "type": "object",
+            "properties": {
+                "event": {
+                    "description": "Event is the message it was made from.",
+                    "type": "string",
+                    "example": "evt_5QYV0K3MZ1"
+                },
+                "reference": {
+                    "type": "string",
+                    "example": "WEB-14"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "backlog",
+                        "todo",
+                        "blocked",
+                        "closed"
+                    ],
+                    "example": "todo"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Ask the owner of the building about parking"
+                }
+            }
+        },
+        "topics.WorkLink": {
+            "type": "object",
+            "properties": {
+                "event": {
+                    "description": "Event is the message, the first one of the topic when it is left out.",
+                    "type": "string",
+                    "example": "evt_5QYV0K3MZ1"
                 }
             }
         },
@@ -163063,7 +166014,7 @@ const docTemplate = `{
                     "example": "2027-01-15"
                 },
                 "history": {
-                    "description": "History is each change of status, owner and due date, oldest first,\nread with one epic and never in a list.",
+                    "description": "History is each change of status, owner and dates, oldest first,\nread with one epic and never in a list.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -163125,6 +166076,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/linkfilter.RowAttribute"
                     }
+                },
+                "start": {
+                    "description": "Start is the day work on it begins (#3591), which an ongoing epic has too.",
+                    "type": "string",
+                    "example": "2027-01-04"
                 },
                 "status": {
                     "type": "string",
@@ -163211,7 +166167,7 @@ const docTemplate = `{
                     "example": "Survey launch"
                 },
                 "history": {
-                    "description": "History is each change of state, assignee, due date, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
+                    "description": "History is each change of state, assignee, dates, epic, title and\ntext, oldest first, read with one item and never in a list: what its\ndiscussion shows between the replies. A change of title or text has the\npage's version before and after as its values, and a change of an\nattribute its label as To (#3711).",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/workitem.Change"
@@ -163265,6 +166221,11 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/linkfilter.RowAttribute"
                     }
+                },
+                "start": {
+                    "description": "Start is the day work on it begins (#3591): what is late is Due alone.",
+                    "type": "string",
+                    "example": "2026-12-14"
                 },
                 "state": {
                     "type": "string",
@@ -164152,7 +167113,7 @@ const docTemplate = `{
             "in": "header"
         }
     }
-,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logbooks", "description": "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Logbooks", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
+,"tags":[{"name": "User", "description": "Current user identity, roles, persona, and available tools."}, {"name": "Sites", "description": "Static sites and browser pages the platform serves on hostnames of their own: the hostnames the deployment's ingress needs and the certificate that covers them."}, {"name": "Applications", "description": "Applications built on the platform: one record naming an application database schema with its migrations, managed scripts (an endpoint or a form is its script's binding), webhook sources and portal assets, released together as a pinned set. While a part belongs to a released application its release's version is the one that runs and is served. Everyone signed in reads; the owner and administrators edit; administrators release, roll back, export and import."}, {"name": "Approvals", "description": "The Approvals queue: a request for an administrator's decision. A form is served to callers with no session only at a version an administrator approved; its owner files the request, and administrators decide every request, their own included."}, {"name": "Activity", "description": "Personal analytics for the authenticated user's tool usage. Timeseries, breakdowns, and summary statistics scoped to the calling user."}, {"name": "Assets", "description": "AI-generated assets \u2014 dashboards, reports, visualizations, and data exports. Supports HTML, JSX, SVG, Markdown, and CSV content types with versioning, thumbnails, and sharing."}, {"name": "Collections", "description": "Curated groups of assets organized into ordered sections with markdown descriptions. Collections support sharing via public links and user-level permissions."}, {"name": "Knowledge", "description": "Domain knowledge captured during AI sessions. Insights go through an admin review workflow before being written back to the data catalog. Includes insight statistics and governance lifecycle tracking."}, {"name": "Memory", "description": "Persistent memory records accumulated across sessions \u2014 corrections, preferences, business context, and data quality observations. Backed by PostgreSQL with pgvector for semantic search."}, {"name": "Prompts", "description": "Reusable prompt templates with argument placeholders. Users manage personal prompts and browse available global, persona, and system prompts."}, {"name": "Resources", "description": "Human-uploaded reference materials \u2014 SQL templates, runbooks, checklists, and brand assets. Scoped by visibility (global, persona, user) and accessible to AI agents via the MCP resources protocol."}, {"name": "Shares", "description": "Asset and collection sharing via public links (token-based, time-limited) and user shares (email-based with viewer/editor permissions)."}, {"name": "API Keys", "description": "The API keys a person issues for their own account. A key authenticates as its owner and carries the roles they hold, so a client that speaks only bearer tokens reaches the platform as the same identity their signed-in session does. A key value is readable once, at creation."}, {"name": "Attributes", "description": "The groups of attributes an administrator defines, the values projects, sites, applications and other items hold, and finding work by a value. A value kept for managers is absent for anyone who does not manage the item."}, {"name": "Audit", "description": "Platform-wide audit log of every tool call. Paginated event queries with filtering, aggregate statistics, performance percentiles, enrichment metrics, and discovery pattern analytics."}, {"name": "Auth Keys", "description": "API key management for programmatic access. Create, list, and revoke keys with role assignment and expiration. Keys from the config file are read-only."}, {"name": "Config", "description": "Platform configuration management. Read the active config, export as YAML, and manage per-key database overrides for whitelisted settings with hot-reload."}, {"name": "Connections", "description": "Toolkit connection management for Trino, S3, API, GraphQL and MCP backends. View file-configured connections, create database-managed instances, and inspect connection details."}, {"name": "Personas", "description": "Role-based access control profiles that determine which tools and connections a user can access. Each persona defines allow/deny patterns, context overrides, and priority-based role mapping."}, {"name": "Calls", "description": "The data-access calls the platform recorded: every query and API invocation with the purpose stated for it, what it addressed, and an outcome derived from what was later built from it. A satisfied record can be promoted, which turns a query into a catalog Query entity and an API call into a saved example on its endpoint."}, {"name": "Sessions", "description": "Sessions read back from the audit log. A session is not a stored row: it is every tool call sharing one session id, so the list reaches as far back as audit retention. One session opens onto the assets and insights it produced and the ordered record of its calls, each with the purpose the agent stated."}, {"name": "Undo", "description": "Taking back a change. The answer to a change that can be undone carries an undo id, which only the person who made the change can use, once, within 10 minutes."}, {"name": "Endpoints", "description": "Every endpoint binding on the deployment, a managed script answering HTTP under /endpoints/{name}, with its script and owner, its access and limits, and over a day or a week the requests it answered by status class, their duration, its failures and callers, and the requests it refused before its handler ran. An endpoint is turned on, off and edited through its script's endpoint routes."}, {"name": "Scripts", "description": "Managed-script review and approval. Browse scripts and their version history, read a version alongside the capabilities and connections its source reaches for, and approve a version \u2014 which binds the capability grant it executes under and is the only thing that makes a script executable."}, {"name": "OAuth clients", "description": "The programs that sign people in through the platform's OAuth server: register one, change its name and redirect URIs, give it a new secret, and revoke it. A secret is answered once and stored as a hash."}, {"name": "Secrets", "description": "Stored secrets a request references by placeholder: {{secret:<name>}} in an api_invoke_endpoint or api_export request's body, query_params, path_params or headers is filled in as the gateway sends it and redacted from the response. Each secret names the connections it may be sent through and, optionally, the personas that may use it. Values are write-only."}, {"name": "Integrations", "description": "Operations only a deployment's environment knows how to do, handed to a script an administrator chooses: Site routing first, which hands the script every hostname the platform serves for sites and applications. List each operation with its script, its last run and each item's status, list the scripts that define its function, choose or clear its script, and retry it now."}, {"name": "Catalog", "description": "The platform catalog's scan of every connection: how often it runs, the catalogs, schemas and operations each connection keeps out of the catalog, each connection's last scan, and a request to scan now."}, {"name": "Webhooks", "description": "Inbound webhook sources: the addresses external systems post events to at /hooks/{source}. Create, change, rotate the secret of, and delete a source, and read its status: request counts by outcome, when it last received an event, compaction progress, and its recently rejected requests. Secrets are write-only."}, {"name": "Storage", "description": "Storage capacity: every store the platform writes to (the database, the SeaweedFS cluster, each bucket, each replica's webhook spool volume), used and free, its growth over 7 and 30 days and when it would fill, a store's history, and the buckets, reconcile and tables behind them. Its settings are under Settings."}, {"name": "System", "description": "Platform identity, version, runtime feature availability, registered tools, and toolkit connections."}, {"name": "Tools", "description": "Tool schema introspection and interactive execution. Browse JSON schemas for all registered tools and execute tool calls with parameter validation."}, {"name": "Data Catalog", "description": "The platform catalog behind the portal: find and browse datasets, read a dataset with its columns, curation, lineage and history, edit and roll back its curation, and manage the glossary, tags, domains and data products."}, {"name": "Tables", "description": "Query-engine tables registered against a managed resource or a portal asset, so a file's contents can be queried through the platform's SQL surface."}, {"name": "Gateway", "description": "The API gateway data plane: call a configured upstream connection over REST, enveloped or streamed. This is what a non-MCP client (NiFi, Airflow, curl) uses in place of the api_invoke_endpoint tool."}, {"name": "APIs", "description": "The caller's view of the API catalogs: browse the connections this identity may reach, read an operation's parameters and schemas, and copy the gateway call."}, {"name": "API Catalogs", "description": "Administration of the OpenAPI documents behind API connections. Register a spec inline, by URL, or by upload, refresh it, and manage its embedding jobs."}, {"name": "Portal", "description": "Portal surfaces that are not asset content: navigation, search, and the pages the web UI is assembled from."}, {"name": "Portal Assets", "description": "Asset operations served to the portal UI: references, attachments, versions, and the managed resources an asset's content points at."}, {"name": "Feedback", "description": "Review threads on assets and knowledge: comments, activity, worklists, sign-off, and capturing a thread's conclusion as an insight."}, {"name": "Inbox", "description": "What is waiting on the signed-in person: approvals, access requests, feedback, mentions, validations and insights, one list newest first, each with its source's record."}, {"name": "Live updates", "description": "One open stream per page that says what changed for the signed-in person, so that the page shows it without being loaded again."}, {"name": "Notifications", "description": "Email notification preferences, delivery history, and per-user unsubscribe. Mail-server settings live under Settings."}, {"name": "Settings", "description": "Deployment settings an administrator edits at runtime: the mail server and the review-queue alert thresholds."}, {"name": "Platform feedback", "description": "What agents reported the platform could not do for them, posted with manage_feedback topic=platform: each post with its reports, its status and its deliveries to the channels Admin > Settings > Platform feedback names."}, {"name": "Users", "description": "The directory of known people, keyed by email. Administrative counterpart to the single-identity User tag."}, {"name": "People", "description": "Who a person is and what they hold: the personas assigned to them in the platform or given by their identity provider roles, No access, the addresses that sign in as them and which is primary, their access and which persona grants it, and how a person whose roles grant several personas is resolved. The signed-in person's own addresses and where their notifications go are here too."}, {"name": "Access requests", "description": "A signed-in person asking an item's owner for access to an asset, collection or prompt they cannot open, the owner's answer, and how long a request waits."}, {"name": "Projects", "description": "A team's place for a piece of work: its team and roles, its brief and knowledge pages, its linked work by kind, the secrets that work uses, its timeline, related projects and sub-projects."}, {"name": "Logbooks", "description": "What people record on a project, an epic or a work item in the logbooks an administrator defines, such as time or expenses: the entries and what they add up to, what is used of a budget, the days that are closed, and the reports over them with their CSV."}, {"name": "Library", "description": "A person's way back to their work: the assets and collections they opened and starred, and the trash, unused assets and possible duplicates an owner tidies from."}, {"name": "Views", "description": "Saved views: a named set of asset filters, run for the person opening it, shared with a person, a persona or everyone signed in as viewer or editor."}, {"name": "External users", "description": "Accounts for people outside the organization under an external persona, signed in by an emailed one-time link, and how long their session and links last."}],"x-tagGroups":[{"name": "User API", "tags": ["User", "Access requests", "Activity", "Applications", "Approvals", "API Keys", "APIs", "Assets", "Attributes", "Collections", "Data Catalog", "Feedback", "Gateway", "Inbox", "Knowledge", "Library", "Live updates", "Logbooks", "Memory", "Portal", "Portal Assets", "Projects", "Prompts", "Resources", "Shares", "Tables", "Undo", "Views"]}, {"name": "Admin API", "tags": ["Sites", "API Catalogs", "Audit", "Auth Keys", "Calls", "Catalog", "Config", "Connections", "Endpoints", "External users", "Integrations", "Notifications", "OAuth clients", "People", "Personas", "Platform feedback", "Scripts", "Secrets", "Sessions", "Settings", "Storage", "System", "Tools", "Users", "Webhooks"]}]}`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{

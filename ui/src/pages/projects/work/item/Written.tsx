@@ -66,7 +66,7 @@ function Reading({ text, onTask, onNavigate }: { text: string; onTask?: (at: num
   const cut = long && !all;
   return (
     <>
-      <div className={cut ? "relative max-h-80 overflow-hidden mask-b-from-70%" : ""} inert={cut}><MarkdownRenderer content={text} bare onNavigate={onNavigate} onTask={onTask} /></div>
+      <div className={cut ? "relative max-h-80 overflow-hidden mask-b-from-70%" : ""} inert={cut}><MarkdownRenderer content={text} bare asks onNavigate={onNavigate} onTask={onTask} /></div>
       {long && <Button type="button" variant="link" className="-ml-1 self-start justify-self-start px-1" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show more"}</Button>}
     </>
   );
@@ -149,7 +149,7 @@ function Writing({ thing, onDone }: { thing: Thing; onDone: () => void }) {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
           <span className="font-medium">Description</span>
           <Suspense fallback={<Loading label="Loading the editor" />}>
-            <MarkdownEditor label="Description" value={text} onChange={setText} max={TEXT_MAX} saved={based.text} busy={busy} onSave={() => send()} onPicture={picture.ask} minHeight="240px" />
+            <MarkdownEditor label="Description" value={text} onChange={setText} max={TEXT_MAX} saved={based.text} busy={busy} onSave={() => send()} onPicture={picture.ask} asks minHeight="240px" />
           </Suspense>
         </div>
         <div className="flex flex-wrap gap-2">

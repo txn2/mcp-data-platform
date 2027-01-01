@@ -28,6 +28,7 @@ package headless
 import (
 	"context"
 	"crypto/rand"
+	_ "embed" // the frame pacer
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -482,6 +483,7 @@ func (rs *render) openPage(ctx context.Context, browserContext string) (string, 
 		{"Page.enable", nil},
 		rs.scrubStep(scrubOnNewDocument),
 		trackMaps,
+		paceFrames,
 		freezeAnimations[0],
 		freezeAnimations[1],
 		{"Emulation.setDeviceMetricsOverride", map[string]any{
@@ -588,6 +590,17 @@ func (rs *render) settle(ctx context.Context, session string) error {
 
 // trackMaps runs the map tracker in every document a frame loads.
 var trackMaps = step{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": pagemaps.Tracker}}
+
+// framePace holds a page that draws with WebGL to the pace of the renderer
+// (#3751). Without it a map that moves hands over frames faster than they are
+// drawn in software, and the picture waits behind all of them: 8 seconds for a
+// map that flew for two, on 2 CPUs, in place of a fraction of one.
+//
+//go:embed framepace.js
+var framePace string
+
+// paceFrames runs framePace in every document a frame loads.
+var paceFrames = step{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": framePace}}
 
 // awaitMaps waits until every map on the page is drawn, for a page that asks
 // (Page.Maps).
@@ -1010,7 +1023,7 @@ func (rs *render) arm(m message) {
 	}
 	document := p.TargetInfo.Type == "iframe" || p.TargetInfo.Type == "page"
 	if document {
-		required = []step{fetchAll, rs.scrubStep(scrubOnNewDocument), trackMaps, pauseChildren}
+		required = []step{fetchAll, rs.scrubStep(scrubOnNewDocument), trackMaps, paceFrames, pauseChildren}
 	}
 	for _, s := range required {
 		if err := rs.c.call(ctx, p.SessionID, s.method, s.params, nil); err != nil {

@@ -53,6 +53,13 @@ const SESSION: Record<string, string> = {
   session_logout_method: "Sign-out method",
 };
 
+const AWS: Record<string, string> = {
+  aws_region: "Region",
+  aws_service: "Service",
+  aws_access_key_id: "Access key ID",
+  aws_secret_access_key: "Secret access key",
+};
+
 const WEB: Record<string, string> = {
   auth_mode: "Authentication",
   oauth_grant: "Grant type",
@@ -77,6 +84,7 @@ const WEB: Record<string, string> = {
   google_service_account_secret: "Service account key file from Secrets",
   google_service_account_identity: "Service account",
   ...HMAC,
+  ...AWS,
   ...SESSION,
   mtls_client_cert_pem: "Client certificate",
   mtls_client_key_pem: "Private key of the client certificate",
@@ -127,7 +135,7 @@ export function settingKeys(kind: ConnectionKind, config: Record<string, unknown
 }
 
 const WORDS: Record<string, Record<string, string>> = {
-  auth_mode: { none: "None", bearer: "Token", api_key: "API key", basic: "Username and password", oauth: "OAuth", oauth2_client_credentials: "OAuth (client credentials)", oauth2_authorization_code: "OAuth (user sign-in)", signed_jwt: "Signed token (JWT)", hmac: "Signed requests (HMAC)", mtls: "Client certificate", session_login: "Session sign-in" },
+  auth_mode: { none: "None", bearer: "Token", api_key: "API key", basic: "Username and password", oauth: "OAuth", oauth2_client_credentials: "OAuth (client credentials)", oauth2_authorization_code: "OAuth (user sign-in)", signed_jwt: "Signed token (JWT)", hmac: "Signed requests (HMAC)", aws_sigv4: "AWS", mtls: "Client certificate", session_login: "Session sign-in" },
   oauth_grant: { authorization_code: "User sign-in (authorization code)", client_credentials: "Client ID and secret (client credentials)", jwt_bearer: "Signed token (JWT bearer)", password: "Username and password" },
   oauth_registration: { automatic: "Automatic", manual: "Manual" },
   oauth_prompt: { login: "Always ask for the password", consent: "Always ask for consent", select_account: "Always ask for the account", none: "Never ask" },

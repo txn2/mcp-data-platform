@@ -513,6 +513,20 @@ func TestListMentionCandidates_AKnowledgePageOffersItsReaders(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, serve(t, deps, path).Code)
 }
 
+// A project's topics are named in by its team (#3597), and without the rule that
+// says who opens a project the picker offers nobody.
+func TestListMentionCandidates_AProjectOffersItsTeam(t *testing.T) {
+	const path = "/api/v1/portal/mention-candidates?target_type=project&target_id=prj_1"
+	audience := &fakeAudience{people: []mention.Person{{Email: "off@example.com"}, {Email: "a@example.com"}}}
+	reach := &fakeReach{callerOpens: true, open: map[string][]string{"prj_1": {"a@example.com"}}}
+	deps := Deps{Audience: audience, Reach: reach, Caller: callerIs(member)}
+	assert.Equal(t, []mention.Person{{Email: "a@example.com"}}, decodeCandidates(t, serve(t, deps, path)))
+	reach.callerOpens = false
+	assert.Equal(t, http.StatusForbidden, serve(t, deps, path).Code)
+	deps.Reach = nil
+	assert.Equal(t, http.StatusForbidden, serve(t, deps, path).Code)
+}
+
 type fakeNames struct{ asked []string }
 
 func (f *fakeNames) Names(_ context.Context, emails []string) (map[string]string, error) {

@@ -84,17 +84,21 @@ type Move struct {
 	Same bool `json:"same"`
 }
 
-// Promote is what promoting the release env runs would do.
-func Promote(ctx context.Context, d Deps, a *application.Application, env string) (*Move, error) {
+// Promote is what promoting out of env would do: release, or 0 for the one env
+// runs.
+func Promote(ctx context.Context, d Deps, a *application.Application, env string, release int) (*Move, error) {
 	src, dst, err := application.Promotion(a, env)
 	if err != nil {
 		return nil, err
 	}
-	rel, running, err := d.both(ctx, a, src.Release, dst.Release)
+	if release == 0 {
+		release = src.Release
+	}
+	rel, running, err := d.both(ctx, a, release, dst.Release)
 	if err != nil {
 		return nil, err
 	}
-	m := &Move{Action: "promote", Environment: dst.Name, From: src.Name, Release: src.Release, Running: dst.Release}
+	m := &Move{Action: "promote", Environment: dst.Name, From: src.Name, Release: release, Running: dst.Release}
 	if a.Schema != "" {
 		at := target(a, dst)
 		m.Migrations.Schema = at.Schema

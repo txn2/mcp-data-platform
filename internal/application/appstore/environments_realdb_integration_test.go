@@ -276,3 +276,38 @@ func TestRealDB_PromoteWhatWasLookedAt(t *testing.T) {
 	require.NoError(t, promote(2))
 	require.ErrorIs(t, s.SetEnvironmentRelease(ctx, app.ID, application.Move{Environment: "prod", From: "qa", Number: 1, Expect: 2, By: owner}), appenv.ErrNoEnvironment)
 }
+
+// The approval of a promotion is used in its transaction (#3753): when it
+// cannot be used the environment does not move and the history has no row of it.
+func TestRealDB_AMoveAndItsApprovalAreOne(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := New(db)
+	app := &application.Application{Name: "shop", OwnerEmail: owner, CreatedBy: owner, Environments: []application.Environment{{Name: "dev"}, {Name: "prod"}}}
+	require.NoError(t, s.Create(ctx, app))
+	_, err := s.Record(ctx, app.ID, application.Recorded{Environment: "dev", Release: application.Release{Action: application.ActionRelease, CreatedBy: owner}})
+	require.NoError(t, err)
+	moved := func() (release, rows int) {
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT release, (SELECT count(*) FROM application_moves WHERE application_id = $1 AND environment = 'prod')
+			FROM application_environments WHERE application_id = $1 AND name = 'prod'`, app.ID).Scan(&release, &rows))
+		return release, rows
+	}
+	used := errors.New("the approval was used already")
+	move := application.Move{Environment: "prod", From: "dev", Number: 1, By: owner, Action: application.MovePromote}
+	move.Spend = func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE applications SET description = 'spent' WHERE id = $1`, app.ID)
+		require.NoError(t, err)
+		return used
+	}
+	require.ErrorIs(t, s.SetEnvironmentRelease(ctx, app.ID, move), used)
+	release, rows := moved()
+	assert.Equal(t, [2]int{}, [2]int{release, rows})
+	got, err := s.Get(ctx, app.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Description, "what the approval wrote is undone with the move")
+
+	move.Spend = func(context.Context, *sql.Tx) error { return nil }
+	require.NoError(t, s.SetEnvironmentRelease(ctx, app.ID, move))
+	release, rows = moved()
+	assert.Equal(t, [2]int{1, 1}, [2]int{release, rows})
+}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { followRequests } from "../idle";
 
 // #3046: run by test/acceptance/issue_3046_test.go, which sends a site its
 // traffic, turns recording off and on, and names who each case signs in as.
@@ -123,9 +124,10 @@ test("with recording off the card says so and links to the setting", async ({ pa
 test("the Sites page shows no replica and asks for none", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (r) => asked.push(r.url()));
+  const requestsEnded = followRequests(page);
   await page.goto("/portal/sites");
   await expect(page.getByRole("searchbox").first()).toBeVisible();
-  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+  await requestsEnded(15_000).catch(() => {});
   expect(asked.some((u) => u.includes("/api/v1/portal/sites"))).toBe(true);
   expect(asked.filter((u) => u.includes("/traffic/replicas"))).toEqual([]);
   await expect(page.locator("main").first()).not.toContainText(/replica/i);

@@ -60,12 +60,13 @@ func historyWhere(ctx context.Context, filter notification.HistoryFilter) (claus
 	return " WHERE " + strings.Join(clauses, " AND "), args
 }
 
-// reachedPagesSQL finds the page by the thread, and by what the notice itself
-// says it is about once the thread was purged.
-const reachedPagesSQL = `NOT EXISTS (SELECT 1 FROM (SELECT COALESCE(
-	(SELECT knowledge_page_id FROM portal_threads WHERE id = {table}.payload->>'item_id'),
-	CASE WHEN {table}.payload->'about'->>'kind' = 'knowledge_page' AND {table}.payload->>'kind' = ANY(?)
-		THEN {table}.payload->'about'->>'id' END) AS knowledge_page_id) nt WHERE NOT (?))`
+// reachedThreadsSQL finds the page or the project by the thread, and by what the
+// notice itself says it is about once the thread was purged.
+const reachedThreadsSQL = `NOT EXISTS (SELECT 1 FROM (SELECT
+	COALESCE(MAX(t.knowledge_page_id), MAX(CASE WHEN a.kind = 'knowledge_page' THEN a.id END)) AS knowledge_page_id,
+	COALESCE(MAX(t.project_id), MAX(CASE WHEN a.kind = 'project' THEN a.id END)) AS project_id
+	FROM (SELECT {table}.payload->'about'->>'kind' AS kind, {table}.payload->'about'->>'id' AS id, {table}.payload->>'item_id' AS thread
+		WHERE {table}.payload->>'kind' = ANY(?)) a LEFT JOIN portal_threads t ON t.id = a.thread) nt WHERE NOT (?))`
 
 // Reached leaves out the rows of table about what the caller on ctx cannot open
 // now: a person who left a project is not shown what was told them of it before.
@@ -73,7 +74,7 @@ const reachedPagesSQL = `NOT EXISTS (SELECT 1 FROM (SELECT COALESCE(
 // never caller input.
 func Reached(ctx context.Context, table string) sq.Sqlizer {
 	out := sq.And{}
-	for _, c := range []sq.Sqlizer{reachedPages(ctx, table), reachedBudgets(ctx, table)} {
+	for _, c := range []sq.Sqlizer{reachedThreads(ctx, table), reachedBudgets(ctx, table), reachedAssigned(ctx, table)} {
 		if c != nil {
 			out = append(out, c)
 		}
@@ -125,14 +126,35 @@ func reachedBudgets(ctx context.Context, table string) sq.Sqlizer {
 	return sq.Expr(strings.ReplaceAll(budgetsSQL, "{table}", table), notification.KindBudget, pq.Array(in.Projects), attribute.Managers, leads, pq.Array(others), leads)
 }
 
-// reachedPages leaves out the rows about what was said on a knowledge page the
-// caller cannot open (#3596).
-func reachedPages(ctx context.Context, table string) sq.Sqlizer {
-	reads := knowledgepage.ReadableJoined(ctx, "nt.knowledge_page_id")
-	if reads == nil {
+// assignedSQL finds the projects of the assigned items as they are now. An item that
+// is gone is nobody's to read.
+const assignedSQL = `(COALESCE({table}.payload->>'kind', '') <> ? OR EXISTS (SELECT 1
+	  FROM project_work w JOIN portal_knowledge_pages g ON g.id = w.page_id AND g.deleted_at IS NULL
+	 WHERE w.page_id IN (SELECT jsonb_array_elements_text({table}.payload#>'{assigned,items}')) AND w.project_id = ANY(?)))`
+
+// reachedAssigned leaves out the rows about work that was assigned to the caller in
+// a project they do not open now (#3756).
+func reachedAssigned(ctx context.Context, table string) sq.Sqlizer {
+	in := knowledgepage.Projects(ctx)
+	if in.All {
 		return nil
 	}
-	return sq.Expr(strings.ReplaceAll(reachedPagesSQL, "{table}", table), pq.Array(notification.ThreadKinds()), reads)
+	return sq.Expr(strings.ReplaceAll(assignedSQL, "{table}", table), notification.KindAssigned, pq.Array(in.Projects))
+}
+
+// reachedThreads leaves out the rows about what was said on a knowledge page
+// (#3596) or in a topic of a project (#3597) the caller cannot open.
+func reachedThreads(ctx context.Context, table string) sq.Sqlizer {
+	reads := sq.And{}
+	for _, c := range []sq.Sqlizer{knowledgepage.ReadableJoined(ctx, "nt.knowledge_page_id"), knowledgepage.InOpenedProject(ctx, "nt.project_id")} {
+		if c != nil {
+			reads = append(reads, c)
+		}
+	}
+	if len(reads) == 0 {
+		return nil
+	}
+	return sq.Expr(strings.ReplaceAll(reachedThreadsSQL, "{table}", table), pq.Array(notification.ThreadKinds()), reads)
 }
 
 // numberedReach is Reached with its values numbered after n others.

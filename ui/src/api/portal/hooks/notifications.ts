@@ -16,6 +16,7 @@ export const EMAIL_CATEGORIES = [
   "share",
   "comment",
   "mention",
+  "assigned",
   "budget",
   "approval",
   "alert",
@@ -99,7 +100,7 @@ export function useMarkNotice() {
     onMutate: ({ id, unread }) => put(id, unread),
     onError: (_, { id, unread }) => put(id, !unread),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [...NOTICES, "unread-count"] });
+      void qc.invalidateQueries({ queryKey: unreadCountKey });
       // A mention that is read no longer waits (#2907).
       refreshWaiting(qc);
     },
@@ -118,12 +119,15 @@ export function useReadAll() {
   });
 }
 
+/** How many are not read, for whoever learns that it changed (#3601). */
+export const unreadCountKey = [...NOTICES, "unread-count"] as const;
+
 // useUnreadNotificationCount is how many of the caller's notifications they
 // have not read in the portal (#2512). It is what tells a person someone
 // replied or mentioned them when no email reaches them.
 export function useUnreadNotificationCount() {
   return useQuery({
-    queryKey: ["my-notifications", "unread-count"],
+    queryKey: unreadCountKey,
     queryFn: () => apiFetch<{ unread: number }>("/notifications/unread-count"),
     refetchInterval: 60_000,
   });

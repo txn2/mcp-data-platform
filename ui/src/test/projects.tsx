@@ -3,6 +3,7 @@ import { HttpResponse, type HttpHandler } from "msw";
 
 import { hushToast, useToastState } from "@/lib/toast";
 import { resetLogs } from "@/mocks/data/logStore";
+import { dates } from "@/mocks/data/planStore";
 import { resetProjects } from "@/mocks/data/projectStore";
 import { resetWork } from "@/mocks/data/workStore";
 import { attributeHandlers } from "@/mocks/handlers/attributes";
@@ -13,6 +14,7 @@ import { peopleHandlers } from "@/mocks/handlers/people";
 import { projectItemHandlers } from "@/mocks/handlers/projectItems";
 import { projectListHandlers } from "@/mocks/handlers/projectLists";
 import { projectPageHandlers } from "@/mocks/handlers/projectPages";
+import { projectPlanHandlers } from "@/mocks/handlers/projectPlan";
 import { projectSecretHandlers } from "@/mocks/handlers/projectSecrets";
 import { projectTimelineHandlers } from "@/mocks/handlers/projectTimeline";
 import { projectWorkHandlers } from "@/mocks/handlers/projectWork";
@@ -30,7 +32,7 @@ export function serveProjects(...first: HttpHandler[]): SentRequest[] {
   const email = "sarah.chen@example.com";
   useAuthStore.setState({ user: { user_id: email, email, roles: [], is_admin: false }, authMethod: "cookie", apiKey: "" });
   return serve(
-    ...first, ...sharedHandlers, ...logHandlers, ...savedReportHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
+    ...first, ...sharedHandlers, ...logHandlers, ...savedReportHandlers, ...projectSecretHandlers, ...projectTimelineHandlers, ...projectPlanHandlers, ...projectWorkHandlers, ...projectListHandlers, ...projectItemHandlers,
     ...projectPageHandlers, ...projectHandlers, ...attributeHandlers, ...attributeWorkHandlers, ...knowledgePageHandlers, ...threadHandlers, ...peopleHandlers, ...userHandlers,
   );
 }
@@ -48,6 +50,7 @@ export function endProjects() {
   resetProjects();
   resetWork();
   resetLogs();
+  dates.clear();
   kept.length = 0;
 }
 

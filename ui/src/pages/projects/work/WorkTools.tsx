@@ -12,7 +12,7 @@ import { copyText } from "@/lib/copyLink";
 import { sayCount } from "@/lib/values";
 import { FindBox } from "../parts";
 import { FilterSheet, useDoers } from "./FilterSheet";
-import { chosen, DUE_CHOICES, NO_FILTER, short, stateOf, type View, type WorkFilter } from "./workWords";
+import { chosen, NO_FILTER, saidDue, short, stateOf, type View, type WorkFilter } from "./workWords";
 
 const VIEWS: { value: View; label: string; text: string }[] = [
   { value: "board", label: "Board", text: "Board" },
@@ -91,7 +91,7 @@ export function useSaidFilters(filter: WorkFilter, items: WorkItem[], epics: Epi
   const said: [keyof WorkFilter, string | false][] = [
     ["epics", filter.epics.length > 0 && `Epic: ${orMore(filter.epics.map((id) => short(epics.find((e) => e.id === id || e.reference === id)?.title ?? id, 40)))}`],
     ["people", filter.people.length > 0 && `Assignee:  ${orMore(filter.people.map(nameOf))}`],
-    ["due", filter.due !== "" && `Due: ${(DUE_CHOICES.find((c) => c.value === filter.due)?.label ?? "Today").toLowerCase()}`],
+    ["due", filter.due !== "" && saidDue(filter.due)],
     ["states", filter.states.length > 0 && filter.states.map((s) => stateOf(s).title).join(" or ")],
     ["attributes", groups !== undefined && filter.attributes.map((t) => termText(parseTerm(t), groups)).join(", ")],
   ];

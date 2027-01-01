@@ -388,3 +388,18 @@ func TestWhoReadsItIsToldRealDB(t *testing.T) {
 	assert.Equal(t, []string{"member added", "member removed", "entry added: <nil> > {map[hours:1h] 2027-01-20 mia@example.com }", "attribute changed: <nil> > Till Works"}, said(told), "without discussions and files")
 	assert.Equal(t, logtest.Dana.Email, told[0].By.Name, "an address when nothing says what they are called")
 }
+
+// TestBothDatesAreOneDueDateChangeRealDB (#3591): an automation that runs for a
+// due date is told of it once when the start changed with it, with the due date
+// before and after, and not for a start alone.
+func TestBothDatesAreOneDueDateChangeRealDB(t *testing.T) {
+	o := opened(t)
+	item := o.Item(logtest.Website, "", "Order the tills")
+	o.change(item, workitem.ItemChange{Due: new("2027-01-10")})
+	o.taken()
+	o.change(item, workitem.ItemChange{Start: new("2027-01-04"), Due: new("2027-01-15")})
+	o.change(item, workitem.ItemChange{Start: new("2027-01-05")})
+	told := o.tell(logtest.Dana, o.taken())
+	assert.Equal(t, []string{"due changed: 2027-01-10 > 2027-01-15"}, said(told))
+	assert.Equal(t, []string{"2027-01-05", "2027-01-15"}, []string{told[0].Item.Start, told[0].Item.Due})
+}

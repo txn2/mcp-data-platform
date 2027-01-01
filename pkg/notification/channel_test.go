@@ -233,10 +233,10 @@ func TestValidateDocument(t *testing.T) {
 // default, json on request, and refused on a kind that posts its own shape.
 func TestChannelFormat(t *testing.T) {
 	hook := Channel{Name: "hook", Kind: ChannelKindWebhook, Connection: "c", Mode: ChannelModeImmediate}
-	if hook.PayloadFormat() != ChannelFormatText {
+	if hook.PayloadFormat() != channelFormatText {
 		t.Errorf("an unset format reads as %q, want text", hook.PayloadFormat())
 	}
-	for _, f := range []string{"", ChannelFormatText, ChannelFormatJSON} {
+	for _, f := range []string{"", channelFormatText, ChannelFormatJSON} {
 		hook.Format = f
 		if err := ValidateChannel(hook); err != nil {
 			t.Errorf("format %q: %v", f, err)
@@ -263,7 +263,7 @@ func TestValidateDocumentData(t *testing.T) {
 	if err := ValidateDocument(Document{Title: "t", Data: json.RawMessage(`{"a":`)}); err == nil {
 		t.Error("data that is not JSON was accepted")
 	}
-	big := Document{Title: "t", Data: json.RawMessage(`"` + strings.Repeat("x", MaxDocumentDataBytes) + `"`)}
+	big := Document{Title: "t", Data: json.RawMessage(`"` + strings.Repeat("x", maxDocumentDataBytes) + `"`)}
 	if err := ValidateDocument(big); err == nil {
 		t.Error("data over the cap was accepted")
 	}

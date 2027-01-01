@@ -26,6 +26,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/scriptstore"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portaldomain"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepart"
 	"github.com/txn2/mcp-data-platform/pkg/connid"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
@@ -64,7 +65,7 @@ func Mount(mux *http.ServeMux, p *platform.Platform, wrap func(http.Handler) htt
 	// The site service manage_application reads, so a site part added here
 	// is checked, listed, pinned and released as it is there (#2613).
 	if e := p.Endpoints(); e != nil && e.Sites != nil {
-		d.Sites = e.Sites.Service
+		d.Sites = sitepart.Sites{Service: e.Sites.Service}
 		d.Contracts = e.Sites.Contracts()
 	}
 	if gate != nil {

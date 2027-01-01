@@ -24,6 +24,9 @@ func writtenLetter(n notification.Notification, f facts) letter {
 	quote := cut(mentions(p.Message, f), quoteLength)
 	l.Quote, l.QuoteHTML = quote, markdownHTML(quote)
 	l.Pre, l.Extra = oneLine(quote), oneLine(quote)
+	if ofTopic(p) {
+		return topicLetter(n, f, l)
+	}
 	var did, first string
 	switch p.Kind {
 	case notification.KindMention:
@@ -37,6 +40,35 @@ func writtenLetter(n notification.Notification, f facts) letter {
 		l.Pre = firstOf(l.Pre, "Open the comment to read it.")
 	}
 	l.Subject = f.who(p.Actor) + did + titled(p.ItemTitle, subjectName)
+	l.Paras = []para{say(f.full(p.Actor) + first)}
+	return l
+}
+
+// kindTopic is a topic of a project as what a notice is about, which says only
+// the project itself (#3597).
+const (
+	kindTopic   = "topic"
+	kindProject = "project"
+)
+
+// ofTopic reports a notice of what was written in a topic of a project.
+func ofTopic(p notification.Payload) bool {
+	return p.About != nil && p.About.Kind == kindProject && notification.IsThreadKind(p.Kind)
+}
+
+// topicLetter is a new topic, a reply in one, or a message in one that names the
+// reader.
+func topicLetter(n notification.Notification, f facts, l letter) letter {
+	p := n.Payload
+	did, first := " replied in ", " replied:"
+	switch {
+	case p.Kind == notification.KindMention:
+		did, first = " mentioned you in ", " mentioned you:"
+	case p.Opened:
+		did, first = " started the topic ", " started a topic:"
+	}
+	l.Subject, l.Button = f.who(p.Actor)+did+titled(p.ItemTitle, subjectName), "View topic"
+	l.Pre = firstOf(l.Pre, "Open the topic to read it.")
 	l.Paras = []para{say(f.full(p.Actor) + first)}
 	return l
 }

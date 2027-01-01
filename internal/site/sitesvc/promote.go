@@ -218,10 +218,10 @@ func (s *Service) RollbackRelease(ctx context.Context, st *site.Site, env *site.
 	return target, nil
 }
 
-// undecided refuses an agent's move of an environment outside dev that no
+// Undecided refuses an agent's move of an environment outside dev that no
 // decision was recorded for. siteenv asks for the decision; this is checked
 // where the move is made, so a path that did not ask cannot make it (#2714).
-func undecided(actor Actor, environment string) error {
+func Undecided(actor Actor, environment string) error {
 	if !actor.Agent || environment == site.EnvDev || actor.DecidedBy != "" {
 		return nil
 	}

@@ -49,6 +49,7 @@ func (c Config) upstream() upstreamauth.Config {
 		SignedJWT:           c.SignedJWT,
 		Google:              c.Google,
 		HMAC:                c.HMAC,
+		AWS:                 c.AWS,
 		Session:             c.Session,
 		ConnectTimeout:      c.ConnectTimeout,
 		CallTimeout:         c.CallTimeout,
@@ -83,6 +84,7 @@ func configFromUpstream(up upstreamauth.Config) Config {
 		SignedJWT:           up.SignedJWT,
 		Google:              up.Google,
 		HMAC:                up.HMAC,
+		AWS:                 up.AWS,
 		Session:             up.Session,
 		ConnectTimeout:      up.ConnectTimeout,
 		CallTimeout:         up.CallTimeout,
@@ -123,5 +125,5 @@ func readBody(r io.Reader, maxBytes int64) (body []byte, truncated bool, err err
 // against the shared in-flight budget, returning the amount to release
 // and whether the reservation was granted.
 func reserveBodyBudget(b *membudget.Budget, contentLength, readCap int64) (reserved int64, ok bool) {
-	return upstreamauth.ReserveBodyBudget(b, contentLength, readCap)
+	return b.Reserve(contentLength, readCap)
 }

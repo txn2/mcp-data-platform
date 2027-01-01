@@ -60,6 +60,7 @@ type ItemInput struct {
 	// State is backlog when left out.
 	State         string
 	Assignee      string
+	Start         string
 	Due           string
 	BlockedReason string
 	BlockedBy     string
@@ -81,6 +82,7 @@ type ItemChange struct {
 	BlockedBy     *string
 	Outcome       *string
 	Assignee      *string
+	Start         *string
 	Due           *string
 	// Epic moves the item to another epic of its project.
 	Epic *string
@@ -187,9 +189,7 @@ func (s *Service) checkValues(ctx context.Context, r *reader, at itemAt, v *valu
 			return err
 		}
 	}
-	due, err := parseDue(v.due)
-	v.due = due
-	return err
+	return nil
 }
 
 // checkReason checks a Blocked item's reason: one line, no credential, and
@@ -274,7 +274,10 @@ func (w *Writer) UpdateItem(ctx context.Context, ref, in string, c ItemChange) (
 }
 
 func (s *Service) applyItem(ctx context.Context, r *reader, cur *Item, c ItemChange) (*Item, error) {
-	was := values{state: cur.State, assignee: cur.Assignee, due: cur.Due, reason: cur.BlockedReason, outcome: cur.Outcome}
+	if err := formedDays(&c.Start, &c.Due); err != nil {
+		return nil, err
+	}
+	was := values{state: cur.State, assignee: cur.Assignee, start: cur.Start, due: cur.Due, reason: cur.BlockedReason, outcome: cur.Outcome}
 	if cur.BlockedBy != nil {
 		was.blockedBy = cur.BlockedBy.ID
 	}
@@ -284,6 +287,7 @@ func (s *Service) applyItem(ctx context.Context, r *reader, cur *Item, c ItemCha
 	apply(&v.blockedBy, c.BlockedBy)
 	apply(&v.outcome, c.Outcome)
 	apply(&v.assignee, c.Assignee)
+	apply(&v.start, c.Start)
 	apply(&v.due, c.Due)
 	if err := s.checkValues(ctx, r, itemAt{project: cur.Project, id: cur.ID}, &v, was); err != nil {
 		return nil, err
@@ -330,24 +334,33 @@ func (e *itemSave) events(cur *Item, base projectevent.Event) []projectevent.Eve
 	return append(events, workattr.Events(base, e.sets.Sets())...)
 }
 
+// made is the history a change to cur records, but for one of the text, the change
+// it is known by, and false for one that changes nothing.
+func (e *itemSave) made(cur *Item, base projectevent.Event, text bool) ([]projectevent.Event, workversion.Change, bool) {
+	events := e.events(cur, base)
+	last, changed := workversion.Last(e.by, events, workversion.When(e.v.reason != e.was.reason || e.v.blockedBy != e.was.blockedBy, workversion.Waits),
+		workversion.When(e.rank != nil, workversion.Ranked), workversion.When(text, workversion.Edited))
+	return events, last, changed
+}
+
 // saveItem writes a change to a work item and its history in one
 // transaction, raising its version; a change that changes nothing writes
 // nothing.
 func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemSave) error {
 	base := projectevent.Event{Project: cur.Project, Actor: e.by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: cur.ID}
-	events := e.events(cur, base)
-	last, changed := workversion.Last(e.by, events, workversion.When(e.v.reason != e.was.reason || e.v.blockedBy != e.was.blockedBy, workversion.Waits),
-		workversion.When(e.rank != nil, workversion.Ranked), workversion.When(c.textChange(), workversion.Edited))
-	if !changed {
+	made := func() ([]projectevent.Event, workversion.Change, bool) { return e.made(cur, base, c.textChange()) }
+	if _, _, changed := made(); !changed {
 		return nil
 	}
-	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+	days := dateChange{page: cur.ID, startAttr: worksql.Start, dueAttr: worksql.Due, start: c.Start, due: c.Due, was: &e.was.dates, now: &e.v.dates}
+	return s.changeAssigning(ctx, e.by, e.assigns(), func(tx *sql.Tx) ([]projectevent.Event, error) {
 		if e.moves(cur) {
 			if err := takesWork(ctx, tx, e.epic); err != nil {
 				return nil, err
 			}
 		}
-		if err := bump(ctx, tx, cur.ID, c.BaseVersion, last); err != nil {
+		events, changed, err := days.settle(ctx, tx, c.BaseVersion, made)
+		if err != nil || !changed {
 			return nil, err
 		}
 		if c.textChange() {
@@ -370,6 +383,14 @@ func (s *Service) saveItem(ctx context.Context, cur *Item, c ItemChange, e itemS
 // moves reports whether the change puts the item in another epic, whose row is
 // locked before the item's.
 func (e *itemSave) moves(cur *Item) bool { return e.epic != "" && e.epic != cur.Epic }
+
+// assigns is who the change makes the assignee, none when it leaves that as it is.
+func (e *itemSave) assigns() []string {
+	if e.v.assignee == e.was.assignee || e.v.assignee == "" {
+		return nil
+	}
+	return []string{e.v.assignee}
+}
 
 // place writes the item's new epic and rank.
 func (e *itemSave) place(ctx context.Context, tx *sql.Tx, cur *Item) error {
@@ -547,11 +568,16 @@ func (w *Writer) check(ctx context.Context, in ItemInput) (*newItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := values{state: in.State, assignee: in.Assignee, due: in.Due, reason: in.BlockedReason, blockedBy: in.BlockedBy, outcome: in.Outcome}
+	v := values{
+		state: in.State, assignee: in.Assignee, start: in.Start, due: in.Due, reason: in.BlockedReason, blockedBy: in.BlockedBy, outcome: in.Outcome,
+	}
 	if v.state == "" {
 		v.state = StateBacklog
 	}
 	if err := w.s.checkValues(ctx, w.r, itemAt{project: epic.Project}, &v, values{}); err != nil {
+		return nil, err
+	}
+	if err := v.check(); err != nil {
 		return nil, err
 	}
 	id := w.s.newID()
@@ -683,7 +709,13 @@ func (w *Writer) Found(ctx context.Context, projectID string, f workattr.Filter)
 // locked in the order of their ids, so two calls adding to the same ones wait
 // for each other rather than deadlock.
 func (s *Service) addItems(ctx context.Context, by string, list []newItem) error {
-	return s.change(ctx, func(tx *sql.Tx) ([]projectevent.Event, error) {
+	people := map[string]bool{}
+	for _, n := range list {
+		if n.values.assignee != "" {
+			people[n.values.assignee] = true
+		}
+	}
+	return s.changeAssigning(ctx, by, slices.Collect(maps.Keys(people)), func(tx *sql.Tx) ([]projectevent.Event, error) {
 		epics, perProject := map[string]bool{}, map[string]int{}
 		for _, n := range list {
 			epics[n.Epic] = true
@@ -705,7 +737,7 @@ func (s *Service) addItems(ctx context.Context, by string, list []newItem) error
 			n.Number = number[n.Project]
 			number[n.Project]++
 			added.List[i] = n.Page
-			start = append(start, n.values.start(n.ID)...)
+			start = append(start, n.values.first(n.ID)...)
 			events = append(events, n.created(by)...)
 		}
 		if err := workpage.Insert(ctx, tx, added); err != nil {
@@ -737,21 +769,11 @@ func numbers(ctx context.Context, tx *sql.Tx, perProject map[string]int) (map[st
 	return first, nil
 }
 
-// created is the history of a new item: its state, and its assignee and due
-// date when it has them.
+// created is the history of a new item: its state, and its assignee and dates
+// when it has them.
 func (n *newItem) created(by string) []projectevent.Event {
 	base := projectevent.Event{Project: n.Project, Actor: by, SubjectKind: projectevent.SubjectWorkItem, SubjectID: n.ID}
-	out := []projectevent.Event{}
-	for _, c := range []struct{ action, to string }{
-		{projectevent.WorkCreated, n.values.state},
-		{projectevent.WorkAssigned, n.values.assignee},
-		{projectevent.WorkDue, n.values.due},
-	} {
-		if c.to != "" {
-			e := base
-			e.Action, e.To = c.action, c.to
-			out = append(out, e)
-		}
-	}
+	out := n.values.events(base, values{})
+	out[0].Action = projectevent.WorkCreated // a new item has a state
 	return out
 }

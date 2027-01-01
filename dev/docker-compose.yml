@@ -536,6 +536,9 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     shm_size: "256m"
+    # What a deployment gives it: a page that is too much for this machine's
+    # every core is found here too (#3751).
+    cpus: 2
 
   # mailpit: the SMTP server the dev stack's mail goes to, and the HTTP API
   # the acceptance run reads it back from (#1720). Nothing here forwards

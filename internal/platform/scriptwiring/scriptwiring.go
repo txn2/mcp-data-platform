@@ -47,6 +47,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/scripttoken"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
 	"github.com/txn2/mcp-data-platform/internal/site/siteconfig"
+	"github.com/txn2/mcp-data-platform/internal/site/sitepart"
 	"github.com/txn2/mcp-data-platform/internal/site/sitesvc"
 	"github.com/txn2/mcp-data-platform/internal/site/sitetool"
 	"github.com/txn2/mcp-data-platform/internal/site/sitewire"
@@ -313,7 +314,7 @@ func applicationDeps(deps Deps, endpoints *epwire.Endpoints, gate *scriptsave.Ga
 		d.Blobs = deps.S3
 	}
 	if sites != nil {
-		d.Sites, d.Contracts = sites.Service, sites.Contracts()
+		d.Sites, d.Contracts = sitepart.Sites{Service: sites.Service}, sites.Contracts()
 	}
 	if endpoints != nil && endpoints.Identity != nil {
 		d.Identity, d.IdentityApprovals = endpoints.Identity, endpoints.Approvals

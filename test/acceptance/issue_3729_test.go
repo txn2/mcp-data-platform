@@ -107,18 +107,30 @@ func settled3729(t *testing.T, what string, out map[string]any) {
 	}
 }
 
-// site3729 is a site with these pages and the map runtime as a file of its own.
-func site3729(t *testing.T, pages map[string]string) (*site2604, *client) {
+// site3729 is a site with these bodies as its pages and the map runtime as a
+// file of its own.
+func site3729(t *testing.T, bodies map[string]string) (*site2604, *client) {
+	t.Helper()
+	pages := map[string]string{}
+	for path, body := range bodies {
+		pages[path] = maps3729("/maplibre-gl.js", body)
+	}
+	return mapSite3729(t, "acc3729-", pages)
+}
+
+// mapSite3729 is a site with these pages and the map runtime at
+// /maplibre-gl.js.
+func mapSite3729(t *testing.T, name string, pages map[string]string) (*site2604, *client) {
 	t.Helper()
 	status, _, runtime := fetch2847(t, baseURL()+runtime3729)
 	if status != http.StatusOK {
 		t.Fatalf("the map runtime answers %d", status)
 	}
-	s := newSite2604(t, keyOwner2604, "acc3729-")
+	s := newSite2604(t, keyOwner2604, name)
 	owner := connectAtFor(t, baseURL(), keyOwner2604, 10*time.Minute)
 	files := []map[string]any{{"path": "maplibre-gl.js", "content": base64.StdEncoding.EncodeToString([]byte(runtime)), "encoding": "base64"}}
-	for path, body := range pages {
-		files = append(files, map[string]any{"path": path, "content": maps3729("/maplibre-gl.js", body)})
+	for path, page := range pages {
+		files = append(files, map[string]any{"path": path, "content": page})
 	}
 	owner.call("manage_site", map[string]any{"command": "publish", "site": s.name, "note": "maps", "files": files})
 	return s, owner

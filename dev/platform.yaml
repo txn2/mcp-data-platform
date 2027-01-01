@@ -601,6 +601,11 @@ portal:
   # start a replica of their own with these set.
   login_redirect: ${DEV_PORTAL_LOGIN_REDIRECT:-false}
   allow_api_key_login: ${DEV_PORTAL_ALLOW_API_KEY_LOGIN:-true}
+  # The desktop app (#3720). Its criteria start replicas of their own with it
+  # off, and with a name that has to be written into a link.
+  desktop:
+    enabled: ${DEV_PORTAL_DESKTOP:-true}
+    name: "${DEV_PORTAL_DESKTOP_NAME:-}"
 
 # Tiles are drawn in the renderer container dev/docker-compose.yml runs
 # (#1787). A deployment leaves this out: the default is the renderer beside

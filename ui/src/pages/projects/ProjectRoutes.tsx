@@ -1,9 +1,12 @@
+import { usePortalAccess } from "@/hooks/usePortalAccess";
 import { ProjectFrame, PARTS, type Part } from "./frame/ProjectFrame";
 import { KnowledgePage } from "./knowledge/KnowledgePage";
 import { ProjectsPage } from "./list/ProjectsPage";
 import type { Navigate, PartProps } from "./words";
 import { OverviewPage } from "./overview/OverviewPage";
 import { DetailsPage } from "./details/DetailsPage";
+import { DiscussionsPage } from "./discussions/DiscussionsPage";
+import { TopicPage } from "./discussions/topic/TopicPage";
 import { ReportsPage } from "./reports/ReportsPage";
 import { ResourcesPage } from "./resources/ResourcesPage";
 import { TeamPage } from "./team/TeamPage";
@@ -19,9 +22,12 @@ export function readProjectPath(path: string): { id: string; part: Part; inside:
 
 /** The projects a person can open, and one project with its parts (#2892). */
 export function ProjectRoutes({ route, location = route, onNavigate }: { route: string; location?: string; onNavigate: Navigate }) {
+  const { feedback } = usePortalAccess();
   if (route === "/projects") return <ProjectsPage currentPath={location} onNavigate={onNavigate} />;
   if (!route.startsWith("/projects/")) return null;
-  const { id, part, inside } = readProjectPath(route);
+  const { id, part: named, inside } = readProjectPath(route);
+  // The Discussions belong to the Feedback area: without it a project has no such part.
+  const part = named === "discussions" && !feedback ? "overview" : named;
   return (
     <ProjectFrame key={id} id={id} part={part} thing={part === "work" && inside !== ""} onNavigate={onNavigate}>
       {(project, may) => <Inside part={part} inside={inside} project={project} may={may} location={location} onNavigate={onNavigate} />}
@@ -31,11 +37,12 @@ export function ProjectRoutes({ route, location = route, onNavigate }: { route: 
 
 function Inside({ part, inside, ...props }: PartProps & { part: Part; inside: string }) {
   if (part === "work") return inside ? <ThingPage key={inside} reference={inside} {...props} /> : <WorkPage {...props} />;
-  if (part === "overview") return <OverviewPage {...props} />;
+  if (part === "discussions") return inside ? <TopicPage key={inside} topic={inside} {...props} /> : <DiscussionsPage {...props} />;
   if (part === "knowledge") return <KnowledgePage {...props} page={inside} />;
-  if (part === "reports") return <ReportsPage {...props} />;
-  if (part === "timeline") return <TimelinePage {...props} />;
-  if (part === "resources") return <ResourcesPage {...props} />;
-  if (part === "details") return <DetailsPage {...props} />;
-  return <TeamPage {...props} />;
+  const Page = PAGES[part];
+  return <Page {...props} />;
 }
+
+const PAGES: Record<Exclude<Part, "work" | "discussions" | "knowledge">, (props: PartProps) => React.ReactNode> = {
+  overview: OverviewPage, reports: ReportsPage, timeline: TimelinePage, resources: ResourcesPage, details: DetailsPage, team: TeamPage,
+};

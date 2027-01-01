@@ -39,6 +39,12 @@ type fakeSites struct {
 	envs         []application.SiteEnvironment
 	candidateErr error
 	listedEnvs   int
+	// mayPin is what MayPin answers by "<site>/<environment> <release>".
+	mayPin map[string]error
+}
+
+func (f *fakeSites) MayPin(_ context.Context, _ application.Actor, site, environment string, number int) error {
+	return f.mayPin[fmt.Sprintf("%s/%s %d", site, environment, number)]
 }
 
 type pinCall struct {

@@ -25,6 +25,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
@@ -95,6 +96,7 @@ const (
 	targetCollection    = "collection"
 	targetPrompt        = "prompt"
 	targetKnowledgePage = "knowledge_page"
+	targetProject       = "project"
 	targetStandalone    = "standalone"
 )
 
@@ -130,6 +132,8 @@ func (r *Reach) given(ctx context.Context, u *access.User, known bool, targetTyp
 		return r.prompt(ctx, u, known, targetID)
 	case targetKnowledgePage:
 		return r.knowledgePage(ctx, known, targetID)
+	case targetProject:
+		return project(ctx, known, targetID)
 	default:
 		return BadTarget
 	}
@@ -201,6 +205,20 @@ func (r *Reach) knowledgePage(ctx context.Context, known bool, id string) Outcom
 		return Failed
 	}
 	return openIf(known)
+}
+
+// project is the topics of a project, for whoever reads the project's own
+// pages (#3597): its team, with those who are on one above it, and
+// administrators. To anybody else it is not there, as a page of it is not.
+func project(ctx context.Context, known bool, id string) Outcome {
+	p := knowledgepage.Projects(ctx)
+	if p.Err != nil {
+		return Failed
+	}
+	if known && id != "" && (p.All || slices.Contains(p.Projects, id)) {
+		return Open
+	}
+	return Missing
 }
 
 // person is a named address judged as the person it belongs to: the roles the

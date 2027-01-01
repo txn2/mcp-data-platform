@@ -309,6 +309,15 @@ type fakeSchema struct {
 	// which schema.
 	others map[string][]int
 	calls  []string
+	// text is what the migrations say, and confined whether each step was held
+	// to its schema and approved the text it was given to hold to (#3753).
+	text     string
+	confined []bool
+	approved []string
+}
+
+func (f *fakeSchema) Digest(_ context.Context, _ appschema.Target, upTo int) (string, error) {
+	return fmt.Sprintf("%s to %d", f.text, upTo), nil
 }
 
 func (f *fakeSchema) all() []int {
@@ -338,6 +347,7 @@ func (f *fakeSchema) StateIn(ctx context.Context, at appschema.Target) (*appsche
 
 func (f *fakeSchema) ApplyIn(_ context.Context, at appschema.Target, _ string, upTo int) (*appschema.Applied, error) {
 	f.calls = append(f.calls, fmt.Sprintf("apply %s %d", at.Schema, upTo))
+	f.confined, f.approved = append(f.confined, at.Confined), append(f.approved, at.Approved)
 	if f.failRelease != nil {
 		return nil, f.failRelease
 	}
@@ -365,6 +375,7 @@ func (f *fakeSchema) RollbackIn(_ context.Context, at appschema.Target, _ string
 	to := back.To
 	f.back = back
 	f.calls = append(f.calls, fmt.Sprintf("rollback %s %d", at.Schema, to))
+	f.confined = append(f.confined, at.Confined)
 	if f.kept != "" {
 		return &appschema.Reverted{Versions: []int{}, Head: 9, Kept: f.kept}, nil
 	}

@@ -18,12 +18,12 @@ import (
 	"github.com/txn2/mcp-data-platform/pkg/resource"
 )
 
-// Place is where a file uploaded into the discussion of a page goes. Anybody
-// who reads the project's library may add one, whatever their role: the folder
-// is the discussion's, and nothing in the request chooses another. A page they
-// cannot open answers as one that is not there.
-func (s *Service) Place(ctx context.Context, c *resource.Claims, pageID, filename string) (*resource.NewResource, error) {
-	pg, err := s.find(ctx, pageID)
+// Place is where a file uploaded into the discussion of a page, or a topic of a
+// project, goes. Anybody who reads the project's library may add one, whatever
+// their role: the folder is the discussion's, and nothing in the request chooses
+// another. A place they cannot open answers as one that is not there.
+func (s *Service) Place(ctx context.Context, c *resource.Claims, place, filename string) (*resource.NewResource, error) {
+	pg, err := s.find(ctx, place)
 	if resource.IsNotFound(err) || err == nil && !s.readsProject(c, pg.project) {
 		return nil, errGone
 	}
@@ -56,10 +56,18 @@ func (s *Service) in(ctx context.Context, c *resource.Claims, pg *page, filename
 	by := resource.PersonAddress(*c)
 	return &resource.NewResource{
 		Scope: resource.ScopeProject, ScopeID: pg.project, Path: folder, Filename: name,
-		Description: "Attached to the discussion of " + pg.name(),
-		Admit:       func(ctx context.Context, res *resource.Resource) error { return s.admit(ctx, pg.id, by, res) },
+		Description: pg.attachedTo(),
+		Admit:       func(ctx context.Context, res *resource.Resource) error { return s.admit(ctx, pg, by, res) },
 		NextName:    func(ctx context.Context) (string, error) { return s.freeName(ctx, pg.project, folder, filename) },
 	}, nil
+}
+
+// attachedTo describes a file of the discussion where it is kept.
+func (pg *page) attachedTo() string {
+	if pg.id == "" {
+		return "Attached to a topic of " + pg.title
+	}
+	return "Attached to the discussion of " + pg.name()
 }
 
 // freeName is filename, or the first of its numbered forms the folder does not
@@ -87,7 +95,7 @@ func (s *Service) freeName(ctx context.Context, projectID, folder, filename stri
 // admit has the stored file scanned, and notes it as one that waits to be
 // posted. Without the note nothing would ever delete it, so a file that cannot
 // be noted is not kept.
-func (s *Service) admit(ctx context.Context, pageID, by string, res *resource.Resource) error {
+func (s *Service) admit(ctx context.Context, pg *page, by string, res *resource.Resource) error {
 	if scan := s.Scan(); scan != nil {
 		err := scan(ctx, res)
 		if unclean, ok := errors.AsType[*resourcescan.UncleanError](err); ok {
@@ -98,8 +106,9 @@ func (s *Service) admit(ctx context.Context, pageID, by string, res *resource.Re
 			return fmt.Errorf("admitting a file of a discussion: %w", err)
 		}
 	}
-	if _, err := s.cfg.DB.ExecContext(ctx, `INSERT INTO portal_thread_uploads (resource_id, page_id, uploaded_by) VALUES ($1, $2, $3)`,
-		res.ID, pageID, by); err != nil {
+	if _, err := s.cfg.DB.ExecContext(ctx, `INSERT INTO portal_thread_uploads (resource_id, page_id, project_id, uploaded_by)
+		VALUES ($1, NULLIF($2, ''), CASE WHEN $2 = '' THEN $3 END, $4)`,
+		res.ID, pg.id, pg.project, by); err != nil {
 		return fmt.Errorf("noting a file that waits to be posted: %w", err)
 	}
 	return nil

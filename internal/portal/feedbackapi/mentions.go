@@ -50,8 +50,9 @@ func stampMentions(e threads.ThreadEvent, mentions []string) threads.ThreadEvent
 }
 
 // complete adds to a message what its writer sent beside the text: how it is
-// read, and its files (#3595). It writes the refusal itself.
-func (h *Handler) complete(w http.ResponseWriter, r *http.Request, e *threads.ThreadEvent, pageID string, with messageExtras) bool {
+// read, and its files (#3595). place is the thread's. It writes the refusal
+// itself.
+func (h *Handler) complete(w http.ResponseWriter, r *http.Request, e *threads.ThreadEvent, place string, with messageExtras) bool {
 	switch with.Format {
 	case "", threads.FormatMarkdown, threads.FormatPlain:
 		e.Format = with.Format
@@ -59,26 +60,26 @@ func (h *Handler) complete(w http.ResponseWriter, r *http.Request, e *threads.Th
 		httpjson.WriteError(w, http.StatusBadRequest, "format is markdown or plain")
 		return false
 	}
-	got, ok := h.attach(w, r, pageID, threads.Attaching{Body: e.Body, References: with.Attachments})
+	got, ok := h.attach(w, r, place, threads.Attaching{Body: e.Body, References: with.Attachments})
 	e.Files, e.Body = got.Files, got.Body
 	return ok
 }
 
-// attach finds the files a message on a page gains, the pictures in its text
-// among them (#3731). It writes the refusal itself.
-func (h *Handler) attach(w http.ResponseWriter, r *http.Request, pageID string, m threads.Attaching) (threads.Attached, bool) {
+// attach finds the files a message on a page or in a topic gains, the pictures
+// in its text among them (#3731). It writes the refusal itself.
+func (h *Handler) attach(w http.ResponseWriter, r *http.Request, place string, m threads.Attaching) (threads.Attached, bool) {
 	as := threads.Attached{Body: m.Body}
 	if len(m.References) == 0 && len(m.Placed()) == 0 {
 		return as, true
 	}
-	if h.cfg.Discussion == nil || pageID == "" {
+	if h.cfg.Discussion == nil || place == "" {
 		if len(m.References) == 0 {
 			return as, true
 		}
-		httpjson.WriteError(w, http.StatusBadRequest, "files are attached only to a message on a page, an epic or a work item of a project")
+		httpjson.WriteError(w, http.StatusBadRequest, "files are attached only to a message on a page, an epic or a work item of a project, or in one of its topics")
 		return as, false
 	}
-	got, err := h.cfg.Discussion.Attach(r, pageID, m)
+	got, err := h.cfg.Discussion.Attach(r, place, m)
 	if err != nil {
 		h.logFailed(r.Context(), "attaching files to a message failed", err)
 		failWrite(w, err, "the files could not be attached; try again")
@@ -108,13 +109,17 @@ func (*Handler) logFailed(ctx context.Context, what string, err error) {
 	slog.ErrorContext(ctx, what, logKeyError, logsan.SanitizeForLog(err.Error()))
 }
 
-// standing is what a thread's page makes of the caller: nothing for a thread
-// about anything else. A page that cannot be judged is closed to them.
+// standing is what a thread's page, or the project whose topic it is, makes of
+// the caller: nothing for a thread about anything else. One that cannot be
+// judged is closed to them.
 func (h *Handler) standing(ctx context.Context, t *threads.Thread) threads.Standing {
-	if h.cfg.Discussion == nil || t == nil || t.KnowledgePageID == "" {
+	if t == nil || t.Place() == "" {
 		return threads.Standing{}
 	}
-	s, err := h.cfg.Discussion.Standing(ctx, t.KnowledgePageID)
+	if h.cfg.Discussion == nil {
+		return threads.Standing{Closed: t.IsTopic()}
+	}
+	s, err := h.cfg.Discussion.Standing(ctx, t.Place())
 	if err != nil {
 		h.logFailed(ctx, "judging the reader of a project's page failed", err)
 		return threads.Standing{Closed: true}

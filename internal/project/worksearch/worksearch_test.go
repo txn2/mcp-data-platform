@@ -30,11 +30,11 @@ const (
 
 func epics(n int) *sqlmock.Rows {
 	r := sqlmock.NewRows([]string{
-		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "due",
+		"page_id", "project_id", "name", "work_key", "number", "title", "body", "version", "perpetual", "sub", "status", "owner", "start", "due",
 		"created_by", "created_at", "updated_at", "total", "open", "closed", "lately", "late", "blocked",
 	})
 	for range n {
-		r.AddRow("kp_s", "prj_1", "Acme website", "WEB", 1, "Survey launch", "", 1, false, "", "ato_epic_open", "dana@example.com", "", "d", at, at, 1, 1, 0, 0, 0, 0)
+		r.AddRow("kp_s", "prj_1", "Acme website", "WEB", 1, "Survey launch", "", 1, false, "", "ato_epic_open", "dana@example.com", "", "", "d", at, at, 1, 1, 0, 0, 0, 0)
 	}
 	return r
 }
@@ -42,10 +42,10 @@ func epics(n int) *sqlmock.Rows {
 func items(state string, archivedAt any) *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
 		"page_id", "project_id", "name", "work_key", "number", "epic_id", "epic_number", "epic_title", "title", "body", "version",
-		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "due", "reason", "blocked_by", "outcome", "rank",
+		"created_by", "created_at", "updated_at", "state", "state_at", "assignee", "start", "due", "reason", "blocked_by", "outcome", "rank",
 		"archived_at", "archived_by",
 	}).AddRow("kp_a", "prj_1", "Acme website", "WEB", 2, "kp_e", 1, "Ongoing work", "Send the survey", "", 1, "d", at, at,
-		"ato_work_"+state, at, "sam@example.com", "", "", "", "", 1.0, archivedAt, "")
+		"ato_work_"+state, at, "sam@example.com", "", "", "", "", "", 1.0, archivedAt, "")
 }
 
 func searcher(t *testing.T) (*Searcher, sqlmock.Sqlmock) {

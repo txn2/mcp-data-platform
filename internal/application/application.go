@@ -13,11 +13,13 @@
 // An application has one owner. Everyone signed in reads it; its owner and
 // administrators edit its record and its parts; administrators release, roll
 // back, export and import, because a release changes the code behind a public
-// endpoint and runs migrations on the target database.
+// endpoint and runs migrations on the target database. The owner does so in
+// the first environment of two or more (#3753, owners.go).
 package application
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -185,6 +187,10 @@ type Move struct {
 	// Action is MovePromote or MoveRollback for a move between environments,
 	// what the application's history calls it (#3159).
 	Action string
+	// Spend uses the approval the move is made with, in the transaction that
+	// makes it (#3753); nil for a move that needs none. Its error undoes the
+	// move.
+	Spend func(ctx context.Context, tx *sql.Tx) error
 }
 
 // The moves of an environment to a release.
@@ -524,6 +530,9 @@ type Actor struct {
 	// the platform-admin connection, a managed script's self-call). An agent's
 	// move into an environment only people release into is refused (#2709).
 	Agent bool
+	// Run is true for a call a managed script's run made. An automation never
+	// releases on its owner's behalf (#3753).
+	Run bool
 	// Decided is the key of the move the person accepted in their client
 	// (#2968), "" for none: the agent's move with that key goes ahead.
 	Decided string

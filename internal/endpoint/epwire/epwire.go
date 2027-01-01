@@ -19,6 +19,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/application/appsecret"
 	"github.com/txn2/mcp-data-platform/internal/secretset"
 
+	"github.com/txn2/mcp-data-platform/internal/application"
 	"github.com/txn2/mcp-data-platform/internal/application/appidentity"
 	"github.com/txn2/mcp-data-platform/internal/application/appstore"
 	"github.com/txn2/mcp-data-platform/internal/platform/integration"
@@ -168,11 +169,13 @@ func Build(deps Deps) *Endpoints {
 		// variables (#2696).
 		Environments: appstore.New(deps.DB),
 	}
+	apps := appstore.New(deps.DB)
 	approvalStore := approval.NewPostgresStore(deps.DB)
 	approvals := &approval.Service{Store: approvalStore, Scripts: scripts, IsForm: epform.DefinesSource, Allowances: approvalStore}
 	previews := &eppreview.Previews{Store: eppreview.NewStore(deps.DB), Versions: scripts, BaseURL: deps.BaseURL}
 	commands := &epcmd.Handler{
 		Store: bindings, CheckUsable: checker.Usable, BaseURL: deps.BaseURL, Approvals: approvals, Previews: previews,
+		MayBind: mayBind(apps),
 		ScriptName: func(ctx context.Context, id string) string {
 			if sc, err := scripts.GetByID(ctx, id); err == nil && sc != nil {
 				return sc.Name
@@ -201,7 +204,6 @@ func Build(deps Deps) *Endpoints {
 	if u, err := url.Parse(deps.BaseURL); err == nil {
 		e.Identity.Port = u.Port()
 	}
-	apps := appstore.New(deps.DB)
 	e.Calls = &epcall.Service{Apps: apps}
 	e.AppSecrets = &appsecret.Service{Apps: apps, Secrets: secrets, Setter: secretset.Setter{Audit: deps.Audit, Source: middleware.SourceScript}} // a script member, never an agent call
 	tokens.SetAppSecrets(e.AppSecrets)
@@ -302,3 +304,14 @@ func (f formTargets) Form(ctx context.Context, endpoint string) (assetrefs.Form,
 // providerTimeout bounds one call to an application's identity provider: a
 // person is waiting.
 const providerTimeout = 15 * time.Second
+
+// mayBind answers epcmd.Handler.MayBind from the application a script is in.
+func mayBind(apps application.Holding) func(ctx context.Context, actor string, run bool, scriptID string) (string, error) {
+	return func(ctx context.Context, actor string, run bool, scriptID string) (string, error) {
+		err := application.MayBind(ctx, apps, application.Actor{Email: actor, Run: run}, scriptID)
+		if errors.Is(err, application.ErrNotAllowed) {
+			return strings.TrimSuffix(err.Error(), ": "+application.ErrNotAllowed.Error()), nil
+		}
+		return "", err
+	}
+}

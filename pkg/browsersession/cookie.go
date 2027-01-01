@@ -20,6 +20,9 @@ const (
 	claimEmail = "email"
 	claimRoles = "roles"
 	claimExp   = "exp"
+
+	claimDevice     = "dev"
+	claimDeviceName = "dvn"
 )
 
 // SignSession creates a signed JWT string from session claims.
@@ -43,6 +46,9 @@ func SignSession(claims SessionClaims, cfg *CookieConfig) (string, error) {
 	}
 	if claims.EmailVerified != nil {
 		mc[claimEmailVerifiedJWT] = *claims.EmailVerified
+	}
+	if claims.Device != "" {
+		mc[claimDevice], mc[claimDeviceName] = claims.Device, claims.DeviceName
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, mc)
@@ -106,34 +112,30 @@ func extractSessionClaims(mc jwt.MapClaims) (*SessionClaims, error) {
 	if v, ok := mc[claimEmailVerifiedJWT].(bool); ok {
 		out.EmailVerified = &v
 	}
+	out.Device, _ = mc[claimDevice].(string)
+	out.DeviceName, _ = mc[claimDeviceName].(string)
 	return out, nil
 }
 
 // SetCookie writes the session JWT as an HTTP-only cookie.
 func SetCookie(w http.ResponseWriter, cfg *CookieConfig, tokenString string) {
-	// Secure is cfg-driven (defaults true, opt-out for local dev without TLS).
-	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is cfg-driven (defaults true, opt-out for local dev without TLS)
-		Name:     cfg.effectiveName(),
-		Value:    tokenString,
-		Domain:   cfg.Domain,
-		Path:     cfg.effectivePath(),
-		MaxAge:   int(cfg.effectiveTTL().Seconds()),
-		HttpOnly: true,
-		Secure:   cfg.Secure,
-		SameSite: cfg.effectiveSameSite(),
-	})
+	writeCookie(w, cfg, tokenString, int(cfg.effectiveTTL().Seconds()))
 }
 
 // ClearCookie removes the session cookie.
 func ClearCookie(w http.ResponseWriter, cfg *CookieConfig) {
+	writeCookie(w, cfg, "", -1)
+}
+
+func writeCookie(w http.ResponseWriter, cfg *CookieConfig, value string, maxAge int) {
+	// Secure is cfg-driven (defaults true, opt-out for local dev without TLS).
 	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is cfg-driven (defaults true, opt-out for local dev without TLS)
 		Name:     cfg.effectiveName(),
-		Value:    "",
+		Value:    value,
 		Domain:   cfg.Domain,
 		Path:     cfg.effectivePath(),
-		MaxAge:   -1,
+		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   cfg.Secure,
 		SameSite: cfg.effectiveSameSite(),

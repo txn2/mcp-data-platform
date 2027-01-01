@@ -8,6 +8,7 @@ import { AttributesCard } from "@/components/attributes/AttributesCard";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingRows, NotLoaded } from "@/components/ui/say";
+import { DatesCard } from "../dates/DatesCard";
 import { NewProjectSheet } from "../list/NewProjectSheet";
 import { ArchivedTag, LinkTo, PartCard } from "../parts";
 import { takesSubProject, TOO_DEEP, toProject, type PartProps } from "../words";
@@ -30,6 +31,7 @@ export function DetailsPage(props: PartProps) {
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-3">
           <AboutCard {...props} about={about.data} />
           <AttributesCard kind="project" id={project.id} onNavigate={onNavigate} onSeeChanges={() => onNavigate(`${toProject(project.id, "/timeline")}?view=log&range=all&what=project:attr`)} />
+          <DatesCard {...props} />
           <WorkAttributesCard {...props} />
           <LogsCard {...props} />
           <HandlersCard {...props} />

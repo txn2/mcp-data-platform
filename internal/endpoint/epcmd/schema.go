@@ -27,7 +27,8 @@ func Properties() map[string]any {
 			"script's endpoint handler with this name and adds one under a name it does not hold yet; a name another " +
 			"script holds is refused. A script may hold several endpoint handlers. Setting, changing, turning off or " +
 			"deleting an endpoint handler is an administrator's, except a form's owner, who binds their own form " +
-			"authenticated, and public or bot_check once an administrator approved a version of it (manage_approval). For " +
+			"authenticated, and public or bot_check once an administrator approved a version of it (manage_approval), and an " +
+			"application's owner, who binds their script in it authenticated while only its first environment runs it. For " +
 			"handler_call: the endpoint to send the request to."),
 		"methods": strings(fmt.Sprintf("For an endpoint handler: the HTTP methods the endpoint answers (%v; default GET). "+
 			"HEAD is answered wherever GET is.", epbinding.Methods)),

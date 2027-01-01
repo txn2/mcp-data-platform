@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/txn2/mcp-data-platform/internal/connlimit"
-	"github.com/txn2/mcp-data-platform/internal/membudget"
 	"github.com/txn2/mcp-data-platform/internal/outbound"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/awsauth"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/onsend"
 	"github.com/txn2/mcp-data-platform/internal/upstreamauth/sessionlogin"
 )
 
@@ -60,8 +61,11 @@ const maxIdleConnections = 10
 func NewHTTPClient(cfg Config) *http.Client {
 	base := NewHTTPTransport(cfg)
 	var rt http.RoundTripper = base
+	if cfg.AuthMode == AuthModeAWSSigV4 {
+		rt = awsauth.Signer{Config: cfg.AWS, Prefix: prefixOr(cfg.ErrPrefix), Fill: cfg.fill, Now: time.Now}.Transport(rt)
+	}
 	if cfg.PathSecret != "" {
-		rt = pathSecretTransport{next: rt, cfg: cfg}
+		rt = onsend.Path(rt, prefixOr(cfg.ErrPrefix), cfg.PathSecret, cfg.fill)
 	}
 	if cfg.AuthMode == AuthModeSessionLogin {
 		// The sign-in goes to its own URL, so it takes the connection's
@@ -70,7 +74,7 @@ func NewHTTPClient(cfg Config) *http.Client {
 		session.Connection = cfg.ConnectionName
 		rt = sessionlogin.NewTransport(session, prefixOr(cfg.ErrPrefix), rt, base)
 	}
-	rt = newSecretHeaderTransport(cfg, rt)
+	rt = onsend.Headers(rt, cfg.StaticHeaders, cfg.fill)
 	client := outbound.NewClient(outbound.Options{
 		Kind:          outbound.Kind(cfg.Kind),
 		Connection:    cfg.ConnectionName,
@@ -169,6 +173,9 @@ func (c Config) ValidateCustomHeaders(headers map[string]string) error {
 		if authHeader != "" && strings.EqualFold(name, authHeader) {
 			return c.errf("%s header is reserved by this connection's auth_mode", authHeader)
 		}
+		if c.AuthMode == AuthModeAWSSigV4 && awsauth.Reserved(name) {
+			return c.errf("%s header is reserved: this connection signs its requests for AWS, and a call sets no X-Amz-* header but X-Amz-Target and X-Amz-Invocation-Type", name)
+		}
 		for _, signing := range c.signingHeaders(false) {
 			if strings.EqualFold(name, signing) {
 				return c.errf("%s header is reserved by this connection's auth_mode", signing)
@@ -219,6 +226,9 @@ func (c Config) checkStaticHeader(name, value, authHeader string) error {
 	}
 	if authHeader != "" && strings.EqualFold(name, authHeader) {
 		return c.errf("static_headers must not set %q — already managed by auth_mode", name)
+	}
+	if c.AuthMode == AuthModeAWSSigV4 && awsauth.Reserved(name) {
+		return c.errf("static_headers must not set %q: this connection signs its requests for AWS", name)
 	}
 	for _, signing := range c.signingHeaders(true) {
 		if strings.EqualFold(name, signing) {
@@ -292,27 +302,4 @@ func ReadBody(prefix string, r io.Reader, maxBytes int64) (body []byte, truncate
 		return read[:maxBytes], true, nil
 	}
 	return read, false, nil
-}
-
-// ReserveBodyBudget computes the worst-case number of bytes a buffered
-// read of this response could hold and tries to reserve them against
-// the shared budget. It returns the amount reserved (to be released by
-// the caller) and whether the reservation was granted.
-//
-// When the upstream declares a Content-Length below the read cap, only
-// that many bytes are reserved so small (and empty) responses do not
-// each tie up the full per-request cap and falsely exhaust the budget.
-// This is safe because Go's HTTP client bounds resp.Body to the declared
-// Content-Length — a server that writes more than it declared cannot
-// make ReadBody buffer beyond it. Unknown/chunked responses
-// (ContentLength < 0) and over-cap responses reserve the full cap, which
-// is exactly what ReadBody may buffer. A nil/disabled budget always
-// grants the reservation and Release is a no-op, so the buffered path is
-// unchanged when no budget is configured.
-func ReserveBodyBudget(b *membudget.Budget, contentLength, readCap int64) (reserved int64, ok bool) {
-	reserved = readCap
-	if contentLength >= 0 && contentLength < readCap {
-		reserved = contentLength
-	}
-	return reserved, b.Acquire(reserved)
 }

@@ -1,8 +1,8 @@
-import { BookOpen, Folder, LayoutGrid, MessageSquareText, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, Folder, LayoutGrid, MessageSquareText, MessagesSquare, TriangleAlert, type LucideIcon } from "lucide-react";
 
 import type { Conversation } from "@/api/portal/hooks/conversations";
 import { useNames } from "@/api/portal/hooks/names";
-import { KIND_LABEL, STATUS_LABEL, STATUS_TONE, THREAD_KINDS } from "@/components/feedback/meta";
+import { KIND_LABEL, STATUS_TONE, statusWord, THREAD_KINDS } from "@/components/feedback/meta";
 import { MessageText } from "@/components/ui/discussion";
 import { Status } from "@/components/ui/status";
 import { withoutMarks } from "@/lib/discussion";
@@ -10,7 +10,7 @@ import { scanMentions } from "@/lib/mentions";
 import { plural } from "@/lib/values";
 import { StreamRow, StreamRows } from "./Stream";
 
-const ABOUT: Record<string, LucideIcon> = { asset: LayoutGrid, collection: Folder, prompt: MessageSquareText, knowledge_page: BookOpen };
+const ABOUT: Record<string, LucideIcon> = { asset: LayoutGrid, collection: Folder, prompt: MessageSquareText, knowledge_page: BookOpen, project: MessagesSquare };
 const iconOf = (c: Conversation) => ABOUT[c.about.type] ?? THREAD_KINDS.find((k) => k.value === c.kind)?.icon ?? MessageSquareText;
 
 /** A rating without words has only its stars to show. */
@@ -48,10 +48,10 @@ const Dot = () => <span aria-hidden>·</span>;
 function Facts({ c, name }: { c: Conversation; name: string }) {
   return (
     <>
-      <span>{KIND_LABEL[c.kind]} by <bdi>{name}</bdi></span>
+      <span>{c.about.type === "project" ? "Topic" : KIND_LABEL[c.kind]} by <bdi>{name}</bdi></span>
       {c.answers > 0 && <><Dot /><span>{plural(c.answers, "answer")}</span></>}
       <Dot />
-      <Status word={STATUS_LABEL[c.status]} tone={STATUS_TONE[c.status]} />
+      <Status word={statusWord(c.about.type, c.status)} tone={STATUS_TONE[c.status]} />
       {c.must_close && <><Dot /><span className="inline-flex items-center gap-1 text-warn"><TriangleAlert aria-hidden className="size-3.5" />Resolution required</span></>}
       {c.about.gone && <><Dot /><span>Deleted</span></>}
     </>

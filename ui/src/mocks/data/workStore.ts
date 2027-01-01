@@ -1,4 +1,5 @@
 import type { Epic, WorkChange, WorkItem, WorkOutcome, WorkPatch, WorkState } from "@/api/portal/hooks/work";
+import { MOCKUPS } from "../isMockups";
 import { ago, DANA, LEE, ME, store } from "./projectStore";
 
 // The epics and work items of the mock portal, with their versions and
@@ -20,11 +21,11 @@ let next = 20;
 const made = (actor: string, minutes: number, to = ""): WorkChange => ({ action: "work_created", actor, agent: false, from: "", to, at: ago(minutes) });
 const change = (action: string, from: string, to: string, actor = ME, minutes = 0): WorkChange => ({ action, actor, agent: false, from, to, at: ago(minutes) });
 
-const newEpic = (project: string, id: string, number: number, title: string, more: Partial<StoredEpic> = {}): StoredEpic => ({
+export const newEpic = (project: string, id: string, number: number, title: string, more: Partial<StoredEpic> = {}): StoredEpic => ({
   id, number, project, title, version: 1, owner: ME, perpetual: false, status: "open", created_by: ME, created_at: ago(40_000), updated_at: ago(40_000), history: [{ ...made(ME, 40_000), action: "epic_created" }], ...more,
 });
 
-function newItem(project: string, epic: string, title: string, state: WorkState, more: Partial<StoredItem> = {}): StoredItem {
+export function newItem(project: string, epic: string, title: string, state: WorkState, more: Partial<StoredItem> = {}): StoredItem {
   const number = ++next;
   return {
     id: `kp_wi_${number}`, number, project, epic, title, version: 1, state, rank: number, state_at: ago(5_000),
@@ -33,6 +34,9 @@ function newItem(project: string, epic: string, title: string, state: WorkState,
 }
 
 const PLACES = "Three of the seven locations have the staff for it.\n\n- [x] Ask the managers\n- [ ] Write down the opening hours\n- [ ] Choose the first one\n\nThe list of the locations is in [the plan](https://example.com/plan).";
+
+/** With a picture of the project's Resources in it, where the made-up portal has that file (#3755). */
+const SPANISH = MOCKUPS ? "The first page of the form as it is in English. Every line of it needs its Spanish words.\n\n![First page of the booking form](mcp:resource:file-booking-2)\n\n- [x] List the texts of the form\n- [ ] Write the Spanish words\n- [ ] Ask Lisa to read them" : "";
 
 function seed() {
   next = 20;
@@ -47,7 +51,7 @@ function seed() {
   ];
   const [on, book, photos] = ["kp_ep_ongoing", "kp_ep_booking", "kp_ep_photos"] as const;
   items = [
-    newItem(web, book, "Booking form in Spanish", "backlog", { assignee: DANA }),
+    newItem(web, book, "Booking form in Spanish", "backlog", { assignee: DANA, text: SPANISH }),
     newItem(web, book, "Export bookings as CSV", "backlog", { due: day(28) }),
     newItem(web, book, "Pick which locations take bookings", "todo", {
       assignee: ME, due: day(3), version: 3, updated_at: ago(130),
@@ -76,6 +80,9 @@ seed();
 
 /** What the store starts with again, for a test. */
 export const resetWork = seed;
+
+/** Adds work to a made-up project that stands in a file of its own. */
+export const plant = (more: { epics: StoredEpic[]; items: StoredItem[] }) => { epics = [...epics, ...more.epics]; items = [...items, ...more.items]; };
 
 const keyOf = (project: string) => store.get(project)?.key ?? "PRJ";
 const refOf = (x: { project: string; number: number }) => `${keyOf(x.project)}-${x.number}`;
@@ -125,16 +132,16 @@ export function projectWorkCounts(project: string) {
 export const findItem = (project: string | undefined, ref: string) => items.find((x) => (!project || x.project === project) && (x.id === ref || refOf(x) === ref));
 export const findEpic = (project: string | undefined, ref: string) => epics.find((x) => (!project || x.project === project) && (x.id === ref || refOf(x) === ref));
 
-export function addItem(project: string, input: { title: string; text?: string; epic?: string; assignee?: string; due?: string }): StoredItem {
+export function addItem(project: string, input: { title: string; text?: string; epic?: string; assignee?: string; start?: string; due?: string }): StoredItem {
   const epic = input.epic ? findEpic(project, input.epic) : epics.find((e) => e.project === project && e.perpetual);
   const at = new Date().toISOString();
-  const x = newItem(project, epic?.id ?? "", input.title, "backlog", { text: input.text, assignee: input.assignee || undefined, due: input.due || undefined, created_by: ME, created_at: at, updated_at: at, state_at: at, rank: Math.min(0, ...items.map((i) => i.rank)) - 1, history: [made(ME, 0, "backlog")] });
+  const x = newItem(project, epic?.id ?? "", input.title, "backlog", { text: input.text, assignee: input.assignee || undefined, start: input.start || undefined, due: input.due || undefined, created_by: ME, created_at: at, updated_at: at, state_at: at, rank: Math.min(0, ...items.map((i) => i.rank)) - 1, history: [made(ME, 0, "backlog")] });
   items = [x, ...items];
   return x;
 }
 
-export function addEpic(project: string, input: { title: string; text?: string; ongoing?: boolean; owner?: string; due?: string }): StoredEpic {
-  const e = newEpic(project, `kp_ep_${++next}`, next, input.title, { text: input.text, owner: input.owner || ME, due: input.due || undefined, perpetual: Boolean(input.ongoing), status: input.ongoing ? "active" : "open", created_at: ago(0), history: [{ ...made(ME, 0), action: "epic_created" }] });
+export function addEpic(project: string, input: { title: string; text?: string; ongoing?: boolean; owner?: string; start?: string; due?: string }): StoredEpic {
+  const e = newEpic(project, `kp_ep_${++next}`, next, input.title, { text: input.text, owner: input.owner || ME, start: input.start || undefined, due: input.due || undefined, perpetual: Boolean(input.ongoing), status: input.ongoing ? "active" : "open", created_at: ago(0), history: [{ ...made(ME, 0), action: "epic_created" }] });
   epics = [...epics, e];
   return e;
 }
@@ -154,7 +161,16 @@ function rankFor(project: string, state: WorkState, { before, after }: WorkPatch
   return high === undefined ? low + 1 : (low + high) / 2;
 }
 
-const FIELDS: [keyof WorkPatch & keyof StoredItem, string][] = [["state", "work_state"], ["assignee", "work_assigned"], ["due", "work_due"]];
+const FIELDS: [keyof WorkPatch & keyof StoredItem, string][] = [["state", "work_state"], ["assignee", "work_assigned"]];
+
+/** What a change of the dates is in the history: one entry, also when both changed. */
+function datesChange(x: { start?: string; due?: string }, p: WorkPatch, of: "work" | "epic") {
+  const [was, now] = [[x.start ?? "", x.due ?? ""], [p.start ?? x.start ?? "", p.due ?? x.due ?? ""]];
+  const both = (v: string[]) => (v.some(Boolean) ? v.join("/") : "");
+  if (was[0] !== now[0] && was[1] !== now[1]) return [change(`${of}_dates`, both(was), both(now))];
+  if (was[0] !== now[0]) return [change(`${of}_start`, was[0]!, now[0]!)];
+  return was[1] === now[1] ? [] : [change(`${of}_due`, was[1]!, now[1]!)];
+}
 
 /** Changes an item, or says why not. */
 export function patchItem(x: StoredItem, p: WorkPatch): string | undefined {
@@ -163,6 +179,7 @@ export function patchItem(x: StoredItem, p: WorkPatch): string | undefined {
   if (p.state === "closed" && !p.outcome) return "a closed work item says how it ended: give outcome done or dropped";
   const note = (action: string, from: string, to: string) => { x.history = [...x.history, change(action, from, to)]; };
   for (const [field, action] of FIELDS) if (p[field] !== undefined && (x[field] ?? "") !== p[field]) note(action, String(x[field] ?? ""), String(p[field]));
+  x.history = [...x.history, ...datesChange(x, p, "work")];
   if (p.state && p.state !== x.state) x.state_at = new Date().toISOString();
   if (p.state || p.before || p.after) x.rank = rankFor(x.project, p.state ?? x.state, p);
   if (p.state) Object.assign(x, { state: p.state, blocked_reason: undefined, blocked_on: undefined, outcome: undefined });
@@ -170,6 +187,7 @@ export function patchItem(x: StoredItem, p: WorkPatch): string | undefined {
   if (p.blocked_by !== undefined) x.blocked_on = findItem(x.project, p.blocked_by)?.id;
   if (p.outcome) x.outcome = p.outcome as WorkOutcome;
   if (p.assignee !== undefined) Object.assign(x, { assignee: p.assignee || undefined, assignee_off_team: undefined });
+  if (p.start !== undefined) x.start = p.start || undefined;
   if (p.due !== undefined) x.due = p.due || undefined;
   if (p.epic) {
     const to = findEpic(x.project, p.epic);
@@ -192,9 +210,11 @@ export function patchEpic(e: StoredEpic, p: WorkPatch): { refused?: string; move
   const to = p.move_open_to ? findEpic(e.project, p.move_open_to) : undefined;
   if (to) for (const x of open) x.epic = to.id;
   if (p.status && p.status !== e.status) e.history = [...e.history, change("epic_status", e.status, p.status)];
+  e.history = [...e.history, ...datesChange(e, p, "epic")];
   e.version += 1;
   Object.assign(e, { title: p.title ?? e.title, text: p.text ?? e.text, status: p.status ?? e.status, updated_at: new Date().toISOString() });
   if (p.owner !== undefined) e.owner = p.owner || undefined;
+  if (p.start !== undefined) e.start = p.start || undefined;
   if (p.due !== undefined) e.due = p.due || undefined;
   return { moved: to ? open.map((x) => x.id) : undefined };
 }

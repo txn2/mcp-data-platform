@@ -18,6 +18,7 @@ import (
 	"golang.org/x/oauth2/clientcredentials"
 
 	"github.com/txn2/mcp-data-platform/internal/secretref"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/onsend"
 )
 
 // storedSecrets is a secret store as a connection's configuration reads it
@@ -251,7 +252,7 @@ func TestStaticHeadersWithoutPlaceholdersAreUntouched(t *testing.T) {
 	installSecrets(t, map[string]string{})
 	srv := echoServer(t)
 	c := parsed(t, map[string]any{"static_headers": map[string]any{"X-Sub": "literal"}})
-	assert.NotPanics(t, func() { _ = newSecretHeaderTransport(c, http.DefaultTransport) })
+	assert.NotPanics(t, func() { _ = onsend.Headers(http.DefaultTransport, c.StaticHeaders, c.fill) })
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/a", http.NoBody)
 	require.NoError(t, err)
 	req.Header.Set("X-Sub", "literal")

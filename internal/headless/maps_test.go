@@ -96,13 +96,13 @@ func TestShot_AMapThatNeverDrawsIsTakenAsItStands(t *testing.T) {
 	}
 }
 
-// TestRender_EveryDocumentHasTheMapTracker: the page has it before it is
-// navigated and a frame before it runs, whatever is drawn, so a PDF and a
-// thumbnail wait for a map with it too (#2087).
-func TestRender_EveryDocumentHasTheMapTracker(t *testing.T) {
-	has := func(calls []call, session string) bool {
+// TestRender_EveryDocumentHasTheMapTrackerAndThePace: the page has both before
+// it is navigated and a frame before it runs, whatever is drawn, so a PDF and a
+// thumbnail wait for a map too (#2087), and none queues frames (#3751).
+func TestRender_EveryDocumentHasTheMapTrackerAndThePace(t *testing.T) {
+	has := func(calls []call, session, script string) bool {
 		for _, c := range calls {
-			if source, _ := c.Params["source"].(string); c.Session == session && c.Method == trackMaps.method && source == pagemaps.Tracker {
+			if source, _ := c.Params["source"].(string); c.Session == session && c.Method == trackMaps.method && source == script {
 				return true
 			}
 		}
@@ -110,12 +110,16 @@ func TestRender_EveryDocumentHasTheMapTracker(t *testing.T) {
 	}
 	_, calls, err := shotOf(t, mapsOf(nil, 0), Page{Address: "/", Ready: "x", Width: 100, Height: 100})
 	require.NoError(t, err)
-	assert.True(t, has(calls[:indexOf(calls, "Page.navigate", "page1")], "page1"))
+	page := calls[:indexOf(calls, "Page.navigate", "page1")]
 
 	rs, fb := harness(t, nil, nil)
 	rs.arm(event("page1", "Target.attachedToTarget", map[string]any{"sessionId": "frame1", "targetInfo": map[string]any{"type": "iframe"}}))
 	calls = fb.recorded()
-	assert.True(t, has(calls[:indexOf(calls, "Runtime.runIfWaitingForDebugger", "frame1")], "frame1"))
+	frame := calls[:indexOf(calls, "Runtime.runIfWaitingForDebugger", "frame1")]
+	for name, script := range map[string]string{"the map tracker": pagemaps.Tracker, "the pace": framePace} {
+		assert.True(t, has(page, "page1", script), "the page has %s", name)
+		assert.True(t, has(frame, "frame1", script), "a frame has %s", name)
+	}
 	assert.True(t, strings.Contains(pagemaps.Tracker, "window.__mapsDrawn=") && strings.Contains(pagemaps.Tracker, "window.__mapCount="),
 		"the names the PDF print step and the thumbnail's frame wait on")
 }

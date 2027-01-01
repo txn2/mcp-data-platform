@@ -32,11 +32,13 @@ check
 
 # Both replicas' air rebuild at once after one edit, and frontend-build starts
 # with npm ci: two at a time delete each other's ui/node_modules (and anything
-# reading it). One builds; the other waits, then finds the embed built.
+# reading it). One builds; the other waits, then finds the embed built. The lock
+# is a file the shell itself makes only where there is none (noclobber): mkdir
+# of uutils coreutils 0.10, Ubuntu 26.04's, can succeed for both of two callers.
 mkdir -p build
 lock=build/dev-embed.lock
 waited=0
-until mkdir "$lock" 2>/dev/null; do
+until (set -o noclobber; : > "$lock") 2>/dev/null; do
   if [ "$waited" -ge "${DEV_EMBED_LOCK_WAIT:-900}" ]; then
     echo "dev-embed: another build has held $lock for ${waited}s; remove it if no build is running" >&2
     exit 1
@@ -44,7 +46,7 @@ until mkdir "$lock" 2>/dev/null; do
   sleep 1
   waited=$((waited + 1))
 done
-trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+trap 'rm -f "$lock"' EXIT
 check
 [ ${#missing[@]} -eq 0 ] && exit 0
 

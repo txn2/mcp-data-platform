@@ -20,6 +20,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/connstate"
 	"github.com/txn2/mcp-data-platform/internal/secretref"
 	"github.com/txn2/mcp-data-platform/internal/secretstore"
+	"github.com/txn2/mcp-data-platform/internal/upstreamauth/awssig/awssigtest"
 	"github.com/txn2/mcp-data-platform/pkg/platform"
 	"github.com/txn2/mcp-data-platform/pkg/registry"
 )
@@ -251,6 +252,33 @@ func TestAFileStoreRefusesAKey(t *testing.T) {
 	code = "AccessDenied"
 	out = try(t, service(saved{}), "s3", "files", config)
 	assert.Equal(t, Down, out.State, out.Error)
+}
+
+// A try of AWS settings says which one is wrong, in a state the page reads as a
+// refused key, and shows no key (#3754).
+func TestAWSRefusesAKey(t *testing.T) {
+	srv := httptest.NewServer(&awssigtest.Service{Region: "eu-central-1", Name: "sqs", KeyID: "AKIDEXAMPLE", Secret: "the-secret-key"})
+	defer srv.Close()
+	config := func(change map[string]any) map[string]any {
+		out := map[string]any{
+			"base_url": srv.URL, "auth_mode": "aws_sigv4", "aws_region": "eu-central-1", "aws_service": "sqs",
+			"aws_access_key_id": "AKIDEXAMPLE", "aws_secret_access_key": "the-secret-key",
+		}
+		maps.Copy(out, change)
+		return out
+	}
+	out := try(t, service(saved{}), "api", "queues", config(nil))
+	assert.Equal(t, Works, out.State, out)
+	for change, says := range map[string]string{"aws_secret_access_key": "aws_secret_access_key does not match", "aws_region": "aws_region is not the region"} {
+		out = try(t, service(saved{}), "api", "queues", config(map[string]any{change: "us-east-1"}))
+		assert.Equal(t, Refused, out.State, out)
+		assert.Contains(t, out.Detail, says)
+		assert.NotEmpty(t, out.Error)
+		assert.NotContains(t, out.Detail+out.Error, "the-secret-key")
+	}
+	out = try(t, service(saved{"api/queues": config(nil)}), "api", "queues", config(map[string]any{"aws_secret_access_key": kept, "base_url": "https://other.example.com"}))
+	assert.Equal(t, EnterAgain, out.State, "a kept key signs for the address it was saved for")
+	assert.Equal(t, []string{"aws_secret_access_key"}, out.Fields)
 }
 
 func TestTheAnswerOfASignInTellsNoSecret(t *testing.T) {

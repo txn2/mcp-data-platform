@@ -209,6 +209,7 @@ func WirePortalNotifications(deps *portal.Deps, p *platform.Platform, notify *no
 	if followers, ok := deps.Discussion.(notifydelivery.PageFollowers); ok {
 		stores.Followers = followers // who is told of what is said about a project's page (#3596)
 	}
+	stores.Topics = deps.Topics // and in its Discussions (#3597), nil where there are none
 	// The people the list reaches handle General threads, so they change
 	// their status (#2908).
 	deps.GeneralFeedbackPeople = func(ctx context.Context) []string {

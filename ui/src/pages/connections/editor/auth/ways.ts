@@ -1,4 +1,4 @@
-import { Circle, Clock, FileText, KeyRound, Link, Server, Shield, User, type LucideIcon } from "lucide-react";
+import { Circle, Clock, Cloud, FileText, KeyRound, Link, Server, Shield, User, type LucideIcon } from "lucide-react";
 
 import type { Config } from "@/api/admin/hooks/connectionEditor";
 import type { ConnectionKind } from "@/api/admin/hooks/connectionList";
@@ -8,7 +8,7 @@ import { textOf, without } from "../config";
 
 // The ways to sign in, by what the other system gave the person (#3471).
 
-export type Way = "none" | "bearer" | "apikey" | "basic" | "path" | "person" | "machine" | "google" | "jwt" | "hmac" | "cert" | "session";
+export type Way = "none" | "bearer" | "apikey" | "basic" | "path" | "person" | "machine" | "google" | "jwt" | "hmac" | "aws" | "cert" | "session";
 
 interface WayWords {
   name: string;
@@ -31,6 +31,7 @@ export const WAYS: Record<Way, WayWords> = {
   google: { name: "Google service account", gives: "A JSON key file.", group: "Registered app", icon: FileText, words: "json key gcp workspace" },
   jwt: { name: "Signed token (JWT)", gives: "A key that signs short-lived tokens.", group: "Signing key or certificate", icon: FileText, words: "rs256 hs256 es256 private key" },
   hmac: { name: "Signed requests (HMAC)", gives: "A secret that signs each request.", group: "Signing key or certificate", icon: FileText, words: "signature webhook secret" },
+  aws: { name: "AWS", gives: "An access key ID and a secret access key that sign each request (Signature Version 4).", group: "Signing key or certificate", icon: Cloud, words: "amazon web services sigv4 signature sqs sns ses lambda api gateway dynamodb iam" },
   cert: { name: "Client certificate", gives: "A certificate and its private key (mTLS).", group: "Signing key or certificate", icon: Shield, words: "mtls tls pem x509" },
   session: { name: "Session sign-in", gives: "A sign-in URL that returns a temporary token.", group: "Sign-in URL", icon: Clock, words: "login cookie" },
 };
@@ -42,7 +43,7 @@ export const waysOf = (kind: ConnectionKind): PickItem[] =>
     .filter((id) => kind !== "mcp" || FOR_MCP.includes(id))
     .map((id) => ({ id, name: WAYS[id].name, detail: WAYS[id].gives, group: WAYS[id].group, icon: WAYS[id].icon, words: WAYS[id].words }));
 
-const MODES: Record<string, Way> = { bearer: "bearer", api_key: "apikey", basic: "basic", signed_jwt: "jwt", hmac: "hmac", mtls: "cert", session_login: "session" };
+const MODES: Record<string, Way> = { bearer: "bearer", api_key: "apikey", basic: "basic", signed_jwt: "jwt", hmac: "hmac", aws_sigv4: "aws", mtls: "cert", session_login: "session" };
 
 /** How saved settings sign in. */
 export function wayOf(config: Config): Way {
@@ -64,6 +65,7 @@ const OF_WAY = [
   "session_login_url", "session_login_method", "session_login_body", "session_login_content_type", "session_login_secret", "session_login_headers",
   "session_token_source", "session_token_header", "session_token_prefix", "session_ttl", "session_logout_url", "session_logout_method",
   "session_capture", "session_expired_statuses", "session_expired_marker",
+  "aws_region", "aws_service", "aws_access_key_id", "aws_secret_access_key",
 ];
 const CERT = ["mtls_client_cert_pem", "mtls_client_key_pem", "mtls_cert_not_after"];
 
@@ -82,6 +84,7 @@ const START: Record<Way, Config> = {
   google: {},
   jwt: { auth_mode: "signed_jwt", jwt_algorithm: "HS256" },
   hmac: { auth_mode: "hmac" },
+  aws: { auth_mode: "aws_sigv4" },
   cert: { auth_mode: "mtls" },
   session: { auth_mode: "session_login" },
 };

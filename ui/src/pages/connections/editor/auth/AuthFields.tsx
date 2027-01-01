@@ -9,6 +9,7 @@ import { useEditor } from "../context";
 import { TextOf } from "../fields";
 import { CertificateOf, wrongKey } from "../PemOf";
 import { SecretOf } from "../SecretOf";
+import { AwsFields } from "./AwsFields";
 import { wrongHeader } from "./checks";
 import { GoogleFields } from "./GoogleFields";
 import { HmacFields } from "./HmacFields";
@@ -76,6 +77,7 @@ const FIELDS: Record<Way, React.ReactNode> = {
   google: <GoogleFields />,
   jwt: <JwtFields />,
   hmac: <HmacFields />,
+  aws: <AwsFields />,
   cert: <CertificateFields required />,
   session: <SessionFields />,
 };

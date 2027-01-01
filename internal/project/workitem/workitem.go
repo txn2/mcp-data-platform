@@ -68,7 +68,7 @@ const OngoingTitle = "Ongoing work"
 // LatelyDays is how far back "lately closed" reaches.
 const LatelyDays = 14
 
-// dateForm is how a due date is written and read.
+// dateForm is how a date is written and read.
 const dateForm = "2006-01-02"
 
 // Errors read by identity.
@@ -154,7 +154,9 @@ type Epic struct {
 	// Perpetual is an epic with no due date that is never closed.
 	Perpetual bool   `json:"perpetual"`
 	Status    string `json:"status" example:"open"`
-	Due       string `json:"due,omitempty" example:"2027-01-15"`
+	// Start is the day work on it begins (#3591), which an ongoing epic has too.
+	Start string `json:"start,omitempty" example:"2027-01-04"`
+	Due   string `json:"due,omitempty" example:"2027-01-15"`
 	// Late is a dated epic past its due date and not closed.
 	Late bool `json:"late"`
 	// SubProject is the sub-project the epic led to, when the reader opens it.
@@ -171,7 +173,7 @@ type Epic struct {
 	// PortalURL is where a person opens it, set where the deployment names
 	// its portal's address.
 	PortalURL string `json:"portal_url,omitempty"`
-	// History is each change of status, owner and due date, oldest first,
+	// History is each change of status, owner and dates, oldest first,
 	// read with one epic and never in a list.
 	History []Change `json:"history,omitempty"`
 	Attributes
@@ -234,8 +236,10 @@ type Item struct {
 	Outcome       string `json:"outcome,omitempty" example:"done"`
 	Assignee      string `json:"assignee,omitempty" example:"sam@example.com"`
 	// AssigneeOffTeam marks an assignee who can no longer open the project.
-	AssigneeOffTeam bool   `json:"assignee_off_team,omitempty"`
-	Due             string `json:"due,omitempty" example:"2026-12-19"`
+	AssigneeOffTeam bool `json:"assignee_off_team,omitempty"`
+	// Start is the day work on it begins (#3591): what is late is Due alone.
+	Start string `json:"start,omitempty" example:"2026-12-14"`
+	Due   string `json:"due,omitempty" example:"2026-12-19"`
 	// Late is an item past its due date and not closed.
 	Late    bool      `json:"late"`
 	StateAt time.Time `json:"state_at"`
@@ -251,7 +255,7 @@ type Item struct {
 	// Waiting is the open work items blocked by this one, read with one item
 	// and never in a list (#3320).
 	Waiting []Ref `json:"waiting,omitempty"`
-	// History is each change of state, assignee, due date, epic, title and
+	// History is each change of state, assignee, dates, epic, title and
 	// text, oldest first, read with one item and never in a list: what its
 	// discussion shows between the replies. A change of title or text has the
 	// page's version before and after as its values, and a change of an
@@ -316,18 +320,3 @@ func day(t time.Time) time.Time {
 
 // validState reports whether s is a state.
 func validState(s string) bool { return slices.Contains(States, s) }
-
-// parseDue is a due date in its one form, "" for none.
-func parseDue(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", nil
-	}
-	if t, err := time.Parse(dateForm, raw); err == nil {
-		return t.Format(dateForm), nil
-	}
-	if t, err := time.Parse(time.RFC3339, raw); err == nil {
-		return t.UTC().Format(dateForm), nil
-	}
-	return "", refused("a due date is written as YYYY-MM-DD")
-}
