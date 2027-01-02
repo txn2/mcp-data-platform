@@ -25,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
   endChats();
 });
 
@@ -55,6 +56,8 @@ function layOut() {
 
 describe("reading", () => {
   it("shows the messages by day, with the line above what is new, which stays once it is read", async () => {
+    // The messages are so many minutes old: early in a day the first of them are of the day before yesterday.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date().setHours(18, 0, 0, 0) });
     const sent = serveChats();
     showChats(WEB);
     await screen.findByText(LAST);
