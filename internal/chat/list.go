@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,43 +26,55 @@ const reaches = `m.author <> $1 AND m.deleted_at IS NULL
 	     OR EXISTS (SELECT 1 FROM chat_mentions n WHERE n.message_id = m.id AND n.email = $1))`
 
 // isNew is one that they have not read.
-const isNew = `m.chat_id = c.id AND m.seq > COALESCE(r.read_seq, 0) AND ` + reaches
+const isNew = `m.chat_id = x.id AND m.seq > seen.seq AND ` + reaches
 
-// newIn counts what is new to the person $1 in the chat c, up to a thousand.
+// newIn counts what is new to the person $1 in the chat x, up to a thousand.
 const newIn = `(SELECT COUNT(*) FROM (SELECT 1 FROM chat_messages m WHERE ` + isNew + ` LIMIT 1000) n)`
 
+// fromChats is the chats x for the person $1, and up to where they have seen each. That
+// of a project has no row before somebody writes in it.
 const fromChats = `
-  FROM chats c
-  LEFT JOIN projects p ON p.id = c.project_id
-  LEFT JOIN chat_reads r ON r.chat_id = c.id AND r.email = $1`
+  FROM x
+  LEFT JOIN chats c ON c.id = x.id
+  LEFT JOIN projects p ON p.id = x.id
+  LEFT JOIN chat_reads r ON r.chat_id = x.id AND r.email = $1
+  CROSS JOIN LATERAL (SELECT GREATEST(COALESCE(r.read_seq, 0), CASE WHEN x.id = '` + GeneralID + `' THEN ` + before + ` ELSE 0 END) AS seq) seen`
 
 const chatRowSQL = `
-SELECT c.id, COALESCE(c.project_id, ''), COALESCE(p.name, ''), COALESCE(p.status, '') = 'archived', c.last_change,
-       COALESCE(r.read_seq, 0), COALESCE(r.level, ''), ` + newIn + `,
+SELECT x.id, COALESCE(p.id, ''), COALESCE(p.name, ''), COALESCE(p.status, '') = 'archived', COALESCE(p.work_key, ''), p.created_at,
+       COALESCE(up.id, ''), COALESCE(up.name, ''), COALESCE(top.id, ''), COALESCE(top.name, ''), COALESCE(c.last_change, 0),
+       seen.seq, COALESCE(r.level, ''), ` + newIn + `,
        EXISTS (SELECT 1 FROM chat_mentions n JOIN chat_messages m ON m.id = n.message_id
-                WHERE n.email = $1 AND n.chat_id = c.id AND n.seq > COALESCE(r.read_seq, 0) AND m.deleted_at IS NULL AND m.author <> $1),
+                WHERE n.email = $1 AND n.chat_id = x.id AND n.seq > seen.seq AND m.deleted_at IS NULL AND m.author <> $1),
        l.id, l.seq, l.author, l.body, l.created_at, l.files` + fromChats + `
+  LEFT JOIN projects up ON up.id = p.parent_id
+  LEFT JOIN projects top ON top.id = up.parent_id
   LEFT JOIN LATERAL (
        SELECT m.id, m.seq, m.author, m.body, m.created_at, (SELECT COUNT(*) FROM chat_files f WHERE f.message_id = m.id) AS files
-         FROM chat_messages m WHERE m.chat_id = c.id AND m.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1) l ON TRUE`
+         FROM chat_messages m WHERE m.chat_id = x.id AND m.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1) l ON TRUE`
 
-// listedChats is the chats that the list of the person $1 shows: of the projects $2,
-// of any project they read or wrote in where $3, and those they are in where $4.
-const listedChats = `
- WHERE (c.project_id = ANY($2) OR ($3 AND c.project_id IS NOT NULL AND r.chat_id IS NOT NULL)
-        OR ($4 AND c.people_key IS NOT NULL AND c.id IN (` + inDirect + `$1)))`
+// listed is the chats that the list of the person $1 shows: General, those of the
+// projects $2 and of any project they read or wrote in where $3, and those they are in
+// where $4. The chat of an archived project is read in the project.
+const listed = `
+WITH x AS (
+    SELECT '` + GeneralID + `' AS id
+    UNION SELECT id FROM projects WHERE status <> 'archived'
+             AND (id = ANY($2) OR $3 AND id IN (SELECT chat_id FROM chat_reads WHERE email = $1))
+    UNION SELECT id FROM chats WHERE $4 AND people_key IS NOT NULL AND id IN (` + inDirect + `$1)
+             AND (last_seq > 0 OR id IN (SELECT chat_id FROM chat_reads WHERE email = $1 AND level IS NOT NULL)))`
 
 const (
-	// The list holds the latest 500.
-	listSQL = chatRowSQL + listedChats + `
-   AND (c.last_seq > 0 OR r.level IS NOT NULL)
- ORDER BY COALESCE(l.created_at, c.created_at) DESC, c.id LIMIT 500`
-	oneSQL    = chatRowSQL + ` WHERE c.id = $2`
-	unreadSQL = `SELECT COALESCE(SUM(n), 0), COUNT(*) FILTER (WHERE n > 0) FROM (SELECT ` + newIn + ` AS n` + fromChats + listedChats + `
-   AND c.last_seq > COALESCE(r.read_seq, 0) AND COALESCE(r.level, '') <> 'none') new`
+	// The list holds the latest 2000, and then those nobody wrote in by name.
+	listSQL   = listed + chatRowSQL + ` ORDER BY l.created_at DESC NULLS LAST, x.id <> '` + GeneralID + `', LOWER(p.name), x.id LIMIT 2000`
+	oneSQL    = `WITH x AS (SELECT $2::TEXT AS id)` + chatRowSQL
+	theseSQL  = `WITH x AS (SELECT DISTINCT unnest($2::TEXT[]) AS id)` + chatRowSQL
+	unreadSQL = listed + `
+SELECT COALESCE(SUM(n), 0), COUNT(*) FILTER (WHERE n > 0) FROM (SELECT ` + newIn + ` AS n` + fromChats + `
+ WHERE c.last_seq > seen.seq AND COALESCE(r.level, '') <> 'none') new`
 )
 
-// reach is the arguments of listedChats. An administrator opens every project, and
+// reach is the arguments of listed. An administrator opens every project, and
 // their list holds those whose team they are on and those they read or wrote in.
 func (s *Service) reach(ctx context.Context, c Caller) ([]any, error) {
 	projects := c.projects.Projects
@@ -71,11 +84,11 @@ func (s *Service) reach(ctx context.Context, c Caller) ([]any, error) {
 			return nil, fmt.Errorf("reading the projects of a person: %w", err)
 		}
 	}
-	return []any{c.Email, array(projects), c.projects.All, c.direct && s.sealed()}, nil
+	return []any{c.Email, array(projects), c.projects.All, c.Themselves && s.sealed()}, nil
 }
 
-// List is the chats of the caller that anybody wrote in, the latest first, and those
-// they chose a loudness for.
+// List is the channels of the caller, General and their projects', also where nobody
+// wrote yet, and their chats with people: the one somebody wrote in last first.
 func (s *Service) List(ctx context.Context, c Caller) ([]Chat, error) {
 	args, err := s.reach(ctx, c)
 	if err != nil {
@@ -104,6 +117,90 @@ func (s *Service) Unread(ctx context.Context, c Caller) (Unread, error) {
 	return n, nil
 }
 
+// Sender is somebody who wrote to the caller in one chat what they have not read.
+type Sender struct {
+	From Person `json:"from"`
+	// Chat is the chat's id, and Kind and Name are as its list has them.
+	Chat string `json:"chat" example:"prj_0d6c1f"`
+	Kind string `json:"kind" enums:"general,project,direct"`
+	Name string `json:"name" example:"Website"`
+	// Messages is how many there are, and At when the newest was written.
+	Messages int       `json:"messages"`
+	At       time.Time `json:"at"`
+}
+
+// Senders is who wrote to the caller, the latest first.
+type Senders struct {
+	Senders []Sender `json:"senders"`
+	// More is set where there are more of them.
+	More bool `json:"more"`
+}
+
+// maxSenders is how many senders are answered.
+const maxSenders = 20
+
+// sendersSQL finds what is addressed to the person $1 of what is new to them: what is
+// said between people, what names them, and the replies in threads they wrote in. A
+// chat they silenced is left out, as it is where the new messages are counted.
+const sendersSQL = listed + `
+SELECT x.id, m.author, COUNT(*), MAX(m.created_at)` + fromChats + `
+  JOIN chat_messages m ON ` + isNew + `
+ WHERE c.last_seq > seen.seq AND COALESCE(r.level, '') <> 'none'
+   AND (c.people_key IS NOT NULL
+        OR EXISTS (SELECT 1 FROM chat_messages o WHERE o.author = $1 AND (o.id = m.parent_id OR o.parent_id = m.parent_id))
+        OR EXISTS (SELECT 1 FROM chat_mentions n WHERE n.message_id = m.id AND n.email = $1))
+ GROUP BY x.id, m.author ORDER BY MAX(m.created_at) DESC, x.id, m.author LIMIT $5`
+
+// Senders is who wrote to the caller what they have not read, and where. It holds
+// nothing of what was written.
+func (s *Service) Senders(ctx context.Context, c Caller) (*Senders, error) {
+	args, err := s.reach(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.DB.QueryContext(ctx, sendersSQL, append(args, maxSenders+1)...)
+	if err != nil {
+		return nil, fmt.Errorf("reading who wrote to a person: %w", err)
+	}
+	out := Senders{Senders: []Sender{}}
+	if err := each(rows, func() error {
+		var f Sender
+		err := scan(rows, &f.Chat, &f.From.Email, &f.Messages, &f.At)
+		out.Senders = append(out.Senders, f)
+		return err
+	}); err != nil || len(out.Senders) == 0 {
+		return &out, err
+	}
+	if len(out.Senders) > maxSenders {
+		out.Senders, out.More = out.Senders[:maxSenders], true
+	}
+	return &out, s.nameSenders(ctx, c, out.Senders)
+}
+
+// nameSenders adds what the chats and the people are called.
+func (s *Service) nameSenders(ctx context.Context, c Caller, of []Sender) error {
+	known, err := rosterWith(ctx, s, of, func(f Sender) string { return f.From.Email })
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(of))
+	for _, f := range of {
+		ids = append(ids, f.Chat)
+	}
+	chats, err := s.chats(ctx, c, theseSQL, c.Email, array(ids))
+	if err != nil {
+		return err
+	}
+	for i := range of {
+		f := &of[i]
+		f.From, f.At = personIn(known, f.From.Email), f.At.UTC()
+		if at := slices.IndexFunc(chats, func(ch Chat) bool { return ch.ID == f.Chat }); at >= 0 {
+			f.Kind, f.Name = chats[at].Kind, chats[at].Name
+		}
+	}
+	return nil
+}
+
 // One is a chat, a project's in which nobody wrote yet among them.
 func (s *Service) One(ctx context.Context, c Caller, id string) (*Chat, error) {
 	o, err := s.open(ctx, c, id)
@@ -127,7 +224,7 @@ func (s *Service) One(ctx context.Context, c Caller, id string) (*Chat, error) {
 		return nil, fmt.Errorf("reading what somebody was told of a chat: %w", err)
 	}
 	if !o.direct() {
-		people, err := s.inProject(ctx, o.id)
+		people, err := s.everyoneIn(ctx, o)
 		if err != nil {
 			return nil, err
 		}
@@ -195,14 +292,24 @@ func (s *Service) chats(ctx context.Context, c Caller, query string, args ...any
 	err = each(rows, func() error {
 		var ch Chat
 		var ref ProjectRef
+		var up, top struct{ id, name string }
 		var l newest
-		if err := rows.Scan(&ch.ID, &ref.ID, &ref.Name, &ref.Archived, &ch.Change, &ch.ReadSeq, &ch.Level, &ch.Unread, &ch.Named,
+		if err := rows.Scan(&ch.ID, &ref.ID, &ref.Name, &ref.Archived, &ref.Key, &ref.Created, &up.id, &up.name, &top.id, &top.name, &ch.Change, &ch.ReadSeq, &ch.Level, &ch.Unread, &ch.Named,
 			&l.id, &l.seq, &l.author, &l.body, &l.at, &l.files); err != nil {
 			return fmt.Errorf("reading a chat: %w", err)
 		}
-		if ref.ID != "" {
+		switch {
+		case ref.ID != "":
+			if top.id != "" && c.opensProject(top.id) {
+				ref.In = append(ref.In, top.name)
+			}
+			if up.id != "" && c.opensProject(up.id) {
+				ref.Parent, ref.In = up.id, append(ref.In, up.name)
+			}
 			ch.Kind, ch.Project = KindProject, &ref
-		} else {
+		case ch.ID == GeneralID:
+			ch.Kind = KindGeneral
+		default:
 			ch.Kind = KindDirect
 			direct = append(direct, ch.ID)
 		}
@@ -253,8 +360,8 @@ func (*Service) complete(ch *Chat, c Caller, people []Person) {
 		ch.Name = strings.Join(names, ", ")
 		return
 	}
-	ch.Name = ch.Project.Name
-	ch.Can.Moderate = c.leads(ch.Project.ID)
+	ch.Name = o.name()
+	ch.Can.Moderate = c.leads(ch.ID)
 }
 
 // levelOr is how loud a chat is where the person chose nothing: every message of

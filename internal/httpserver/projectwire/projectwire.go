@@ -40,6 +40,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/conversations"
 	"github.com/txn2/mcp-data-platform/internal/portal/externalfiles"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/linkfilter"
@@ -293,7 +294,7 @@ func pageScope(reg *persona.Registry, isAdmin func([]string) bool, r *reach) fun
 	projects := projectScope(reg, isAdmin, r)
 	return func(ctx context.Context) knowledgepage.ProjectAccess {
 		in := projects(ctx)
-		in.Person = access.InPerson(ctx)
+		in.Person, in.Chats = access.InPerson(ctx), portalperm.ShowsChats(ctx)
 		return in
 	}
 }

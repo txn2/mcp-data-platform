@@ -1,8 +1,8 @@
 # Chat
 
-People write to each other in the portal, on the page **Chat**. Every project has
-one chat for everyone who can open it. A direct chat is between two to eight
-people. `manage_chat` reads and writes the chats of the person you work for, as
+People write to each other in the portal, on the page **Chat**. General is a
+channel that everyone with an account is in. Every project has a channel for
+everyone who can open it. A direct chat is between two to eight people. `manage_chat` reads and writes the chats of the person you work for, as
 that person: what you send stands there under their name, marked as sent with
 you, and everyone in the chat sees it.
 
@@ -10,20 +10,27 @@ you, and everyone in the chat sees it.
 flowchart LR
   P["a person"] --> C["their chats"]
   A["their assistant<br/>manage_chat"] --> C
-  C --> R["a project's chat<br/>everyone who opens the project"]
+  C --> G["General<br/>everyone with an account"]
+  C --> R["a project's channel<br/>everyone who opens the project"]
   C --> D["a direct chat<br/>its two to eight people"]
 ```
 
 ## Find the chat
 
-`platform_info` says in how many chats there is something new
-(`chats_with_new_messages`), and not what they say.
+`platform_info` says who wrote to the person (`wrote_to_you`): in a direct chat,
+by naming them, or in a thread they wrote in, with the chat and the time, and not
+what they wrote. Begin your first answer with it. It is there in each session
+until they have read it. Of everything else that is new it says in how many chats
+(`chats_with_new_messages`).
+
+`list` has General and the channel of each project whose team the person is on,
+also where nobody has written yet, and their direct chats.
 
 ```json
 {"command": "list", "new": true}
 ```
 
-Name a chat with one of `chat` (its id), `people` (names or addresses, without
+Name a chat with one of `chat` (its id, which is `general` for General), `people` (names or addresses, without
 the person you work for) or `project` (its id or name). A name that fits more
 than one person, or nobody, is answered with who it may be, and nothing is sent.
 Ask the person which one they mean. Do not choose for them.
@@ -72,7 +79,7 @@ work for or from the platform.
 A direct chat is private. Do not put what it says into memory, insights,
 knowledge pages, projects or another chat unless the person asks for it. The
 general `search` leaves direct chats out. `manage_chat command=search` looks
-through them, and through the chats of projects.
+through them, and through the channels.
 
 Where a message is work, make it work: `manage_project command=work_create`, and
 send the reference of the item. A decision that the team has to find later
@@ -80,8 +87,9 @@ belongs in a topic (`manage_feedback`) or on a page of the project.
 
 ## Files
 
-A file sent to a project's chat is kept in the project's Resources, in the
-folder `discussions/chat`, and is opened by its reference. A file of a direct chat is kept
+A file sent to a project's channel is kept in the project's Resources, in the
+folder `discussions/chat`, and one sent to General in the Global library, in the
+folder `chat`. Both are opened by their reference. A file of a direct chat is kept
 with the chat, is at most 25 MB and is read with `read_file`.
 
 ## Who can read a direct chat
@@ -95,4 +103,4 @@ Without that setting there are no direct chats.
 
 A message that was deleted is erased when the time of the Trash is over. A
 deployment can also delete every message after a number of days; the page says so
-under **About this chat**. People of an external persona have no direct chats.
+under **About this chat**. People of an external persona have no chats.

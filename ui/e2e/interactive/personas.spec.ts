@@ -37,7 +37,7 @@ test("a choice does not move the page away under the reader", async ({ page }) =
   await page.getByRole("button", { name: /^Databases/ }).click();
   await choose(page, "Rule for Browse the warehouse", "Deny");
   await expect(bar(page).getByRole("button", { name: "Save" })).toBeInViewport();
-  await expect(page.getByRole("navigation").getByText("Projects").first()).toBeInViewport();
+  await expect(page.getByRole("navigation").getByText("Assets").first()).toBeInViewport();
   expect(await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => getComputedStyle(e).overflowY === "hidden" && e.clientHeight > 300 && e.scrollTop > 0).length)).toBe(0);
 });
 

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/chat/asker"
 	"github.com/txn2/mcp-data-platform/internal/chat/chatfile"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -359,7 +360,7 @@ func TestOldMessagesAreRemoved_RealDB(t *testing.T) {
 	_, err = w.sweep(time.Time{}, time.Now().Add(-90*24*time.Hour))
 	require.NoError(t, err)
 	assert.Empty(t, w.page(kim, id, Place{}).Messages)
-	require.Len(t, w.list(kim), 1, "the chat itself stays")
+	require.Equal(t, []string{"p1", id}, ids(w.list(kim)), "the chat itself stays")
 	assert.Zero(t, notices(), "a notice goes with what it is about")
 
 	about, err := w.svc.About(t.Context(), c, id)
@@ -556,36 +557,36 @@ func TestAssistantsStopForAPerson_RealDB(t *testing.T) {
 	id := w.start(dana, kim)
 	w.say(dana, id, "let our assistants sort it out")
 	for i := range PauseAfter {
-		m := w.send(w.assistant([]string{dana, kim}[i%2], Via{Client: " Claude\x00 "}), id, Draft{Text: "fine"})
+		m := w.send(w.assistant([]string{dana, kim}[i%2], asker.Via{Client: " Claude\x00 "}), id, Draft{Text: "fine"})
 		assert.Equal(t, "Claude", m.SentWith)
 	}
-	try := func(v Via) error {
+	try := func(v asker.Via) error {
 		r := w.assistant(dana, v)
 		keys++
 		_, _, err := w.svc.Send(r, w.caller(r), id, Draft{Text: "more", Key: fmt.Sprint("k", keys)})
 		return err
 	}
-	err := try(Via{})
+	err := try(asker.Via{})
 	assert.Equal(t, http.StatusConflict, statusOf(t, err))
 	assert.Contains(t, err.Error(), "20 messages")
-	require.NoError(t, try(Via{GoesOn: true}))
-	require.NoError(t, try(Via{}), "told to go on, they count anew")
-	assert.Equal(t, anAssistant, w.page(kim, id, Place{Limit: 1}).Messages[0].SentWith)
+	require.NoError(t, try(asker.Via{GoesOn: true}))
+	require.NoError(t, try(asker.Via{}), "told to go on, they count anew")
+	assert.Equal(t, asker.AnAssistant, w.page(kim, id, Place{Limit: 1}).Messages[0].SentWith)
 
 	// A program with a person's key says so. It is no person who reads along, and it is
 	// not stopped for writing alone.
 	w.team("p1", dana, kim, sam)
 	byKey := w.signedIn(&access.User{UserID: sam, Email: sam, AuthType: middleware.AuthTypeAPIKey})
 	for range PauseAfter + 1 {
-		assert.Equal(t, aProgram, w.send(byKey, "p1", Draft{Text: "built"}).SentWith)
+		assert.Equal(t, asker.AProgram, w.send(byKey, "p1", Draft{Text: "built"}).SentWith)
 	}
-	w.send(w.assistant(dana, Via{}), "p1", Draft{Text: "seen"})
+	w.send(w.assistant(dana, asker.Via{}), "p1", Draft{Text: "seen"})
 	_, err = w.svc.Wait(t.Context(), w.caller(byKey), "p1", 0, 0)
 	assert.Equal(t, http.StatusBadRequest, statusOf(t, err))
-	assert.Equal(t, anAssistant, w.caller(w.assistant(dana, Via{Client: "An API key"})).with)
+	assert.Equal(t, asker.AnAssistant, w.caller(w.assistant(dana, asker.Via{Client: "An API key"})).With)
 
 	typed := w.say(dana, id, "as I wrote it")
-	changed, err := w.svc.Edit(t.Context(), w.caller(w.assistant(dana, Via{Client: "Claude"})), id, typed.ID, "as it was rewritten")
+	changed, err := w.svc.Edit(t.Context(), w.caller(w.assistant(dana, asker.Via{Client: "Claude"})), id, typed.ID, "as it was rewritten")
 	require.NoError(t, err)
 	assert.Equal(t, []any{"", "Claude"}, []any{typed.SentWith, changed.SentWith})
 	for who, want := range map[string]bool{kim: true, root: false} {

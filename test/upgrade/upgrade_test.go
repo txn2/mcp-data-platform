@@ -409,6 +409,7 @@ func TestRollingUpgrade(t *testing.T) {
 	readsTopLevel(n, c)
 	w.besideATopic(n, c)
 	write(c, "by-old").readBack(n)
+	w.talksInTheSameChats(n, c)
 	load.await(load.done() + len(load.calls)*5)
 	calls, failures := load.stop()
 	for _, f := range failures[:min(len(failures), 10)] {
@@ -438,6 +439,32 @@ func readsTopLevel(with, reader *client) {
 	}
 	if list := reader.call("manage_resource", map[string]any{"action": "list"}); !strings.Contains(fmt.Sprint(list), "top-level.txt") {
 		t.Errorf("%s does not list the file at the top level: %v", reader.p.container, list)
+	}
+}
+
+// talksInTheSameChats writes in the project's chat and in General with one release
+// while the one before, which has no General (#3768), lists and reads chats and writes
+// in the project's. Neither loses a message of the other's.
+func (w written) talksInTheSameChats(with, reader *client) {
+	t := with.p.stack.t
+	t.Helper()
+	if _, err := reader.try(t.Context(), "manage_chat", map[string]any{"command": "list"}); err != nil {
+		return // a release before the first with chats
+	}
+	with.call("manage_chat", map[string]any{"command": "send", "chat": "general", "text": "said in General"})
+	with.call("manage_chat", map[string]any{"command": "send", "project": w.project, "text": "said by the new one"})
+	reader.call("manage_chat", map[string]any{"command": "send", "project": w.project, "text": "said by the old one"})
+	for _, c := range []*client{with, reader} {
+		got := fmt.Sprint(c.call("manage_chat", map[string]any{"command": "read", "project": w.project}))
+		if !strings.Contains(got, "said by the new one") || !strings.Contains(got, "said by the old one") {
+			t.Errorf("%s reads in the project's chat %s", c.p.container, got)
+		}
+		if got := fmt.Sprint(c.call("manage_chat", map[string]any{"command": "list"})); !strings.Contains(got, w.project) {
+			t.Errorf("%s does not list the project's chat: %s", c.p.container, got)
+		}
+	}
+	if got := fmt.Sprint(with.call("manage_chat", map[string]any{"command": "read", "chat": "general"})); !strings.Contains(got, "said in General") {
+		t.Errorf("%s reads in General %s", with.p.container, got)
 	}
 }
 

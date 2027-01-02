@@ -2,7 +2,8 @@ import { expect, type Page } from "@playwright/test";
 
 import type { ApprovedState } from "./states";
 
-// The page Chat and the chat in a project (#3602), and chats between people (#3603).
+// The page Chat and the chat in a project (#3602), chats between people (#3603), and
+// the channels (#3768).
 
 const CHAT = "/portal/chat";
 const WEBSITE = `${CHAT}/prj_web`;
@@ -82,23 +83,45 @@ async function menuOf(page: Page, text: string) {
 }
 
 const search = (words: string) => async (page: Page) => {
-  await page.getByRole("searchbox", { name: /^Find people/ }).fill(words);
+  await page.getByRole("searchbox", { name: "Find a channel, person or message" }).fill(words);
   await expect(page.getByRole("region", { name: "Messages" })).toBeVisible();
 };
 
+/** The list beside General, which is open until something is chosen. On a phone it is the list alone. */
+const beside = ({ then, ...state }: ApprovedState): ApprovedState => ({
+  ...state,
+  then: async (page) => {
+    if ((page.viewportSize()?.width ?? 0) >= 768) {
+      await expect(messages(page)).toBeVisible();
+      await holdsStill(page);
+      await expect.poll(() => isRead(page), { timeout: 15_000 }).toBe(true);
+    }
+    await then?.(page);
+  },
+});
+
+const PEOPLE = "Emily, Kevin";
+
 const list: ApprovedState[] = [
-  { ticket: 3602, name: "chat-list", path: CHAT, shows: "Lunch at 12:30?" },
-  { ticket: 3602, name: "chat-list-dark", path: CHAT, shows: "Lunch at 12:30?", kept: DARK },
-  { ticket: 3602, name: "chat-list-none", path: CHAT, shows: "No chats yet", kept: { "mock-chats": "empty" } },
+  { ticket: 3768, name: "chat-first-day", path: CHAT, shows: "Supplier onboarding", kept: { "mock-chats": "empty" } },
+  { ticket: 3602, name: "chat-list", path: CHAT, shows: PEOPLE },
+  { ticket: 3602, name: "chat-list-dark", path: CHAT, shows: PEOPLE, kept: DARK },
+  { ticket: 3602, name: "chat-list-none", path: CHAT, shows: "You are not on a project yet.", kept: { "mock-chats": "alone" } },
   { ticket: 3602, name: "chat-list-one", path: CHAT, shows: "Marcus Johnson", kept: { "mock-chats": "one" } },
   { ticket: 3602, name: "chat-list-many", path: CHAT, shows: "Store 001", kept: { "mock-chats": "many" } },
   { ticket: 3602, name: "chat-list-longest", path: CHAT, shows: "The opening of the new location", kept: { "mock-chats": "longest" } },
   { ticket: 3602, name: "chat-list-not-loaded", path: CHAT, shows: "could not be loaded", kept: { "mock-chats": "list-failed" } },
-  { ticket: 3602, name: "chat-search", path: CHAT, shows: "Lunch at 12:30?", then: search("keys") },
-  { ticket: 3603, name: "chat-search-people", path: CHAT, shows: "Lunch at 12:30?", then: async (page) => { await search("da")(page); await expect(page.getByRole("button", { name: /David Park/ })).toBeVisible(); } },
-  { ticket: 3602, name: "chat-search-no-match", path: CHAT, shows: "Lunch at 12:30?", then: async (page) => { await search("elevator")(page); await expect(page.getByText("No message holds")).toBeVisible(); } },
+  { ticket: 3602, name: "chat-search", path: CHAT, shows: PEOPLE, then: search("keys") },
+  { ticket: 3768, name: "chat-search-channels", path: CHAT, shows: PEOPLE, then: search("st") },
+  { ticket: 3603, name: "chat-search-people", path: CHAT, shows: PEOPLE, then: async (page) => { await search("da")(page); await expect(page.getByRole("button", { name: /David Park/ })).toBeVisible(); } },
+  { ticket: 3602, name: "chat-search-no-match", path: CHAT, shows: PEOPLE, then: async (page) => { await search("elevator")(page); await expect(page.getByText("No message holds")).toBeVisible(); } },
   { ticket: 3603, name: "chat-list-without-people", path: CHAT, shows: "Chats between people are turned off here.", kept: { "mock-chats": "off" } },
   { ticket: 3603, name: "chat-new-message", path: `${CHAT}?new=1`, shows: "Write a message" },
+];
+
+const inGeneral: ApprovedState[] = [
+  { ticket: 3768, name: "chat-general", path: `${CHAT}/general`, shows: "The office is closed on Monday." },
+  { ticket: 3768, name: "chat-general-about", path: `${CHAT}/general?about=1`, shows: "Everyone with an account here is in General." },
 ];
 
 const ofProject: ApprovedState[] = [
@@ -119,7 +142,7 @@ const ofProject: ApprovedState[] = [
   { ticket: 3602, name: "chat-project-longest", path: WEBSITE, shows: "with everything that has to be ready", kept: { "mock-chats": "longest" } },
   { ticket: 3602, name: "chat-project-many", path: WEBSITE, shows: "Lisa Chang", kept: { "mock-chats": "many" } },
   { ticket: 3602, name: "chat-project-not-loaded", path: WEBSITE, shows: "The messages could not be loaded", kept: { "mock-chats": "failed" } },
-  { ticket: 3602, name: "chat-project-nothing-yet", path: `${CHAT}/prj_acme`, shows: "Nobody wrote here yet." },
+  { ticket: 3602, name: "chat-project-nothing-yet", path: `${CHAT}/prj_acme`, shows: "The channel of the" },
   { ticket: 3602, name: "chat-project-make-a-topic", path: WEBSITE, shows: LAST, tall: 1000, then: async (page) => { await menuOf(page, "The photographer comes with the lights"); await page.getByRole("menuitem", { name: /^Make a topic of it/ }).click(); await expect(page.getByRole("dialog")).toBeVisible(); } },
 ];
 
@@ -138,4 +161,4 @@ const people: ApprovedState[] = [
   { ticket: 3603, name: "chat-person-longest", path: `${CHAT}/cht-long`, shows: "I went through the whole list", kept: { "mock-chats": "longest" } },
 ];
 
-export const chats: ApprovedState[] = [...list, ...[...ofProject, ...inProject, ...people].map(opened)];
+export const chats: ApprovedState[] = [...list.map(beside), ...[...inGeneral, ...ofProject, ...inProject, ...people].map(opened)];

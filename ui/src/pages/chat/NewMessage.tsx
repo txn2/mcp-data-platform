@@ -34,7 +34,7 @@ export function NewMessage({ to, onClose, onStarted }: { /** Somebody who is cho
       failure={start.isError && <Note tone="error" title="The chat could not be opened">{whyNot(start.error)}</Note>}
       footer={<><DialogClose asChild><Button type="button" variant="outline" disabled={start.isPending}>Cancel</Button></DialogClose><Button type="submit" busy={start.isPending && "Opening…"}>Write a message</Button></>}
     >
-      <PickManyField label="To" required missing="Choose who to write to." help={`One person, or up to ${MOST}. For more, use the chat of a project.`} max={MOST} source={source} known={to ? [{ id: to.toLowerCase(), name: name ?? to, email: to }] : undefined} refuse={(i) => (i.mark === "External" ? "People from outside the organization have no chat." : "")} value={people} onChange={setPeople} />
+      <PickManyField label="To" required missing="Choose who to write to." help={`One person, or up to ${MOST}. For more, use the channel of a project.`} max={MOST} source={source} known={to ? [{ id: to.toLowerCase(), name: name ?? to, email: to }] : undefined} refuse={(i) => (i.mark === "External" ? "People from outside the organization have no chat." : "")} value={people} onChange={setPeople} />
     </Sheet>
   );
 }

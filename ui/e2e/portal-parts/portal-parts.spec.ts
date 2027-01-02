@@ -160,12 +160,12 @@ test("a phone has the bar below, search and no sideways scrolling", async ({ bro
   const context = await browser.newContext({ baseURL: env("PARTS_BASE_URL"), viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await signIn(page);
-  await expect(bar(page).getByRole("button")).toHaveCount(7);
+  await expect(bar(page).getByRole("button")).toHaveCount(4);
   for (const b of await bar(page).getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await openAsset(page);
   await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-  await bar(page).getByRole("button", { name: /^Search/ }).tap();
+  await page.getByRole("banner").getByRole("button", { name: "Search", exact: true }).tap();
   const field = page.getByRole("combobox", { name: "Search everything" });
   await field.fill(env("PARTS_NAME"));
   await offered(page).tap();

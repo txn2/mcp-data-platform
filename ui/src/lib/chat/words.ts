@@ -17,7 +17,7 @@ export function sayDayOf(at: Date, now = new Date()): string {
   return `${sayWeekday(at)}${at.getFullYear() === now.getFullYear() ? "" : `, ${at.getFullYear()}`}`;
 }
 
-/** When the last message came, in a row of the list: "3:14 PM", "Yesterday", "Dec 3". */
+/** When a message came, in a row: "3:14 PM", "Yesterday", "Dec 3". */
 export function sayRowTime(at: Date, now = new Date()): string {
   const days = daysAgo(at, now);
   if (days <= 0) return sayHour(at);
@@ -39,23 +39,16 @@ export function sayWriting(people: ChatPerson[]): string {
 /** "Sam and Zoë are not in this chat, and will not see it." */
 export const sayNotHere = (names: string[]): string => `${sayAnd(names)} ${names.length === 1 ? "is" : "are"} not in this chat, and will not see it.`;
 
-const sayFiles = (files: number) => (files === 1 ? "A file" : plural(files, "file"));
-
-/** The last message in a row of the list. Between two people it is clear who wrote it. */
-export function sayLast({ last, kind, people_count }: Chat, names: Record<string, string> = {}): string {
-  if (!last) return "No messages yet";
-  const said = plainText(last.text, names) || (last.files > 0 ? sayFiles(last.files) : "Deleted message");
-  if (last.mine) return `You: ${said}`;
-  return kind === "direct" && people_count <= 2 ? said : `${firstName(last.by)}: ${said}`;
-}
-
 /** The other one of a chat between two people. */
 export const otherOf = (c: Pick<Chat, "kind" | "people">): ChatPerson | undefined => (c.kind === "direct" && c.people.length === 1 ? c.people[0] : undefined);
+
+/** Under the name of a channel, or of a chat with several: what its project is in, and how many people are there. */
+const sayHowMany = ({ kind, project, people_count }: Chat): string => (kind === "general" ? "Everyone is in this channel" : [project?.in?.join(" / "), plural(people_count, "person", "people")].filter(Boolean).join(" · "));
 
 /** Under the name of a chat. */
 export function sayWhoIsHere(c: Chat, seen?: ChatMessage, now = new Date()): string {
   const other = otherOf(c);
-  if (!other) return plural(c.people_count, "person", "people");
+  if (!other) return sayHowMany(c);
   if (c.why_not === "left" || other.left) return "No longer here";
   if (other.here) return "Has the portal open";
   if (!seen) return "Not here now";
@@ -66,14 +59,15 @@ export function sayWhoIsHere(c: Chat, seen?: ChatMessage, now = new Date()): str
 
 /** Who can read it, above the first message. */
 export function sayWhoReads(c: Chat): string {
-  if (c.kind === "project") return "The chat of this project. Everyone on its team can read and write here.";
+  if (c.kind === "general") return "Everyone with an account is in this channel, and can read and write here.";
+  if (c.kind === "project") return `The channel of the ${c.name} project. Everyone on its team can read and write here.`;
   const other = otherOf(c);
   return other ? `Only you and ${firstName(other)}, and your assistants, can read this.` : `Only the ${c.people_count} of you, and your assistants, can read this.`;
 }
 
 /** Why nobody can write in it. */
 export function sayWhyNot(c: Chat): string {
-  if (c.why_not === "archived") return "This project is archived. Its chat can be read, and nobody can write in it.";
+  if (c.why_not === "archived") return "This project is archived. Its channel can be read, and nobody can write in it.";
   if (c.why_not !== "left") return "You can read this chat, and not write in it.";
   const other = otherOf(c);
   return other ? `${other.name} no longer has an account. You can still read this chat.` : "Nobody else here has an account any longer. You can still read this chat.";

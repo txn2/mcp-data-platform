@@ -484,10 +484,23 @@ func excerptOf(n notification.Notification, f facts) string {
 	if n.Payload.Kind == notification.KindAssigned {
 		text = l.Extra
 	}
+	if n.Payload.Kind == notification.KindChat {
+		return howManyIn(n.Payload.Chat)
+	}
 	if text == "" && !written(n.Payload.Kind) && !shares(n.Payload.Kind) {
 		text = l.plainWords()
 	}
 	return cut(strings.TrimSpace(text), quoteLength)
+}
+
+// howManyIn is how many messages a notification of a chat is about, where it is more
+// than the one it names. That they are not read is true in an email and not in a list,
+// which keeps the row once they are (#3768).
+func howManyIn(c *notification.ChatNews) string {
+	if c == nil || c.Messages < 2 {
+		return ""
+	}
+	return count(c.Messages, "message")
 }
 
 // Alert is how a computer shows a notification (#3752): the line the Inbox tells it

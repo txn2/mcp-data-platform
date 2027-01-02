@@ -15,6 +15,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/mdwords"
+	"github.com/txn2/mcp-data-platform/internal/project/roster"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
@@ -49,7 +50,7 @@ func (s *Service) About(ctx context.Context, c Caller, id string) (*About, error
 	}
 	out := About{People: append([]Person{}, o.people...), KeptDays: max(s.cfg.KeptDays, 0)}
 	if !o.direct() {
-		if out.People, err = s.inProject(ctx, id); err != nil {
+		if out.People, err = s.everyoneIn(ctx, o); err != nil {
 			return nil, err
 		}
 	}
@@ -67,18 +68,23 @@ func (s *Service) About(ctx context.Context, c Caller, id string) (*About, error
 	return &out, err
 }
 
-// inProject is everyone a project's team lets in, by name.
-func (s *Service) inProject(ctx context.Context, projectID string) ([]Person, error) {
-	lines, err := s.cfg.Projects.Team(ctx, projectID)
-	if err != nil {
-		return nil, fmt.Errorf("reading who is in a project's chat: %w", err)
-	}
+// everyoneIn is who is in General, which is everyone but those of an external persona,
+// or whom a project's team lets in, by name.
+func (s *Service) everyoneIn(ctx context.Context, o *opened) ([]Person, error) {
 	known, err := s.roster(ctx)
 	if err != nil {
 		return nil, err
 	}
+	in := known.Everyone
+	if !o.general() {
+		lines, err := s.cfg.Projects.Team(ctx, o.id)
+		if err != nil {
+			return nil, fmt.Errorf("reading who is in a project's chat: %w", err)
+		}
+		in = func() []roster.Person { return known.On(lines) }
+	}
 	out, emails := []Person{}, []string{}
-	for _, p := range known.On(lines) {
+	for _, p := range in() {
 		out = append(out, Person{Email: p.Email, Name: nameOr(p.Name, p.Email)})
 		emails = append(emails, p.Email)
 	}
@@ -233,9 +239,10 @@ type hit struct {
 }
 
 const (
+	// searchProjectsSQL searches General and the chats of projects.
 	searchProjectsSQL = `SELECT m.chat_id, m.id, m.body, m.created_at FROM chat_messages m JOIN chats c ON c.id = m.chat_id
   LEFT JOIN chat_reads r ON r.chat_id = c.id AND r.email = $1
- WHERE c.project_id IS NOT NULL AND (c.project_id = ANY($2) OR $3 AND r.chat_id IS NOT NULL) AND ($4 = '' OR c.id = $4)
+ WHERE c.people_key IS NULL AND (c.id = '` + GeneralID + `' OR c.project_id = ANY($2) OR $3 AND r.chat_id IS NOT NULL) AND ($4 = '' OR c.id = $4)
    AND m.deleted_at IS NULL AND m.body ILIKE ALL($5)
  ORDER BY m.created_at DESC, m.id LIMIT $6`
 	searchDirectSQL = `SELECT m.chat_id, m.id, m.body, m.created_at FROM chat_messages m JOIN chats c ON c.id = m.chat_id
@@ -267,7 +274,7 @@ func (s *Service) Search(ctx context.Context, c Caller, text, chat string) (foun
 // hitsFor is the messages of every kind of chat, or of the one that is named. more is
 // set where not every message was looked at.
 func (s *Service) hitsFor(ctx context.Context, c Caller, words []string, chat string) (hits []hit, more bool, err error) {
-	projects, direct := true, c.direct && s.sealed()
+	projects, direct := true, c.Themselves && s.sealed()
 	var in *opened
 	if chat != "" {
 		if in, err = s.open(ctx, c, chat); err != nil {
@@ -287,7 +294,7 @@ func (s *Service) hitsFor(ctx context.Context, c Caller, words []string, chat st
 	return append(hits, private...), !all, err
 }
 
-// InProjects finds the messages of project chats that hold every word of text, for
+// InProjects finds the messages of General and of project chats that hold every word of text, for
 // the search over everything there is to find (#3602). Chats between people are
 // searched only where they are asked for, by manage_chat and the Chat page.
 func (s *Service) InProjects(ctx context.Context, email, text string, limit int) ([]Found, error) {
@@ -380,7 +387,7 @@ func (s *Service) found(ctx context.Context, c Caller, words []string, hits []hi
 	out := make([]Found, 0, len(hits))
 	for _, h := range hits {
 		if f, there := messages[h.id]; there && f.Message.Deleted == nil {
-			f.Excerpt = excerpt(h.text, words)
+			f.Excerpt = mdwords.Around(h.text, MaxText, words)
 			out = append(out, f)
 		}
 	}
@@ -407,40 +414,4 @@ func (s *Service) foundIn(ctx context.Context, c Caller, chat string, ids []stri
 		into[m.ID] = Found{Chat: listed[0], Message: m}
 	}
 	return err
-}
-
-const (
-	excerptBefore = 60
-	excerptAfter  = 140
-)
-
-// excerpt is the words of a message around the first that was searched for.
-func excerpt(text string, words []string) string {
-	line := mdwords.Start(text, MaxText)
-	at := firstOf(strings.ToLower(line), words)
-	// Lower case can be longer than what it is of, and the place then another one.
-	if at > len(line) || !utf8.RuneStart((line + " ")[at]) {
-		at = 0
-	}
-	before, after := []rune(line[:at]), []rune(line[at:])
-	out := ""
-	if len(before) > excerptBefore {
-		before, out = before[len(before)-excerptBefore:], "…"
-	}
-	out += string(before)
-	if len(after) > excerptAfter {
-		return out + string(after[:excerptAfter]) + "…"
-	}
-	return out + string(after)
-}
-
-// firstOf is where the first of words begins in line, 0 where none is in it.
-func firstOf(line string, words []string) int {
-	first := -1
-	for _, w := range words {
-		if at := strings.Index(line, w); at >= 0 && (first < 0 || at < first) {
-			first = at
-		}
-	}
-	return max(first, 0)
 }

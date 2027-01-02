@@ -413,7 +413,7 @@ var errWaitsAlone = refused(http.StatusBadRequest, "only manage_chat waits for a
 // Wait waits until somebody else says something in a chat after the message at seq,
 // at most for d.
 func (s *Service) Wait(ctx context.Context, c Caller, chat string, seq int64, d time.Duration) (Waited, error) {
-	if !c.assistant() {
+	if !c.Assistant() {
 		return Waited{}, errWaitsAlone
 	}
 	if _, err := s.open(ctx, c, chat); err != nil {

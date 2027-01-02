@@ -18,7 +18,7 @@ const first = async (page: Page) => {
 
 export const homeRoutes: ScreenshotRoute[] = [
   { slug: "home", path: "/portal/", category: "user", waitFor: "text=Waiting for you" },
-  { slug: "chat", path: "/portal/chat", category: "user", waitFor: "text=Lunch at 12:30?" },
+  { slug: "chat", path: "/portal/chat", category: "user", waitFor: "text=Emily, Kevin" },
   { slug: "chat-of-a-project", path: "/portal/chat/prj_web", category: "user", waitFor: "text=I have the keys" },
   { slug: "chat-with-a-person", path: "/portal/chat/cht-marcus", category: "user", waitFor: "text=Thank you for the numbers" },
   { slug: "chat-thread", path: "/portal/chat/prj_web?thread=prj_web-m4", category: "user", waitFor: "text=They just called again." },

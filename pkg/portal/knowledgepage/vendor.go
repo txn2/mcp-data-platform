@@ -60,6 +60,9 @@ type ProjectAccess struct {
 	// themselves, "" for a key, a tool and an automation. What is a person's alone,
 	// a chat between people (#3603), is shown to nobody else.
 	Person string
+	// Chats is set where the portal shows the caller chats: what has to ask it for
+	// General, which everyone who has them is in (#3611).
+	Chats bool
 	// Err is why the caller's projects could not be read. None is listed then,
 	// which hides their pages and says nothing of whose they are.
 	Err error

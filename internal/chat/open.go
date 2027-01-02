@@ -15,10 +15,8 @@ import (
 
 	"github.com/lib/pq"
 
-	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/chat/asker"
 	"github.com/txn2/mcp-data-platform/internal/project/roster"
-	"github.com/txn2/mcp-data-platform/internal/selfcall"
-	"github.com/txn2/mcp-data-platform/pkg/middleware"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
 )
 
@@ -29,7 +27,7 @@ const directPrefix = "cht_"
 // opened is a chat that its caller may open now.
 type opened struct {
 	id string
-	// project is set for a project's chat.
+	// project is set for a project's chat, and for no other.
 	project *ProjectRef
 	// people is who a chat between people is between, the caller among them.
 	people []Person
@@ -41,19 +39,33 @@ type opened struct {
 	level       string
 }
 
-func (o *opened) direct() bool { return o.project == nil }
+func (o *opened) general() bool { return o.id == GeneralID }
+
+// direct reports a chat between people, whose text and files are encrypted.
+func (o *opened) direct() bool { return o.project == nil && !o.general() }
 
 func (o *opened) kind() string {
-	if o.direct() {
+	switch {
+	case o.general():
+		return KindGeneral
+	case o.direct():
 		return KindDirect
 	}
 	return KindProject
 }
 
+// name is what a chat is called that is not between people.
+func (o *opened) name() string {
+	if o.project != nil {
+		return o.project.Name
+	}
+	return generalName
+}
+
 // whyNot is why nobody can write in it, "" where they can.
 func (o *opened) whyNot(me string) string {
 	if !o.direct() {
-		if o.project.Archived {
+		if o.project != nil && o.project.Archived {
 			return "archived"
 		}
 		return ""
@@ -66,20 +78,10 @@ func (o *opened) whyNot(me string) string {
 
 // Caller is who asks.
 type Caller struct {
-	// Email is their address, in lower case.
-	Email string
+	asker.Asker
 	// projects is the projects they open.
 	projects knowledgepage.ProjectAccess
-	// direct is set where they may open their chats with people.
-	direct bool
-	// with is what writes for them, "" for themselves.
-	with string
-	// goesOn is set where they told what writes for them to go on.
-	goesOn bool
 }
-
-// assistant reports whether the person's assistant asks, and not a program or they.
-func (c Caller) assistant() bool { return c.with != "" && c.with != aProgram }
 
 // opensProject reports whether the caller opens the project now.
 func (c Caller) opensProject(id string) bool {
@@ -97,6 +99,17 @@ SELECT p.name, p.status = 'archived', c.id IS NOT NULL, COALESCE(c.last_seq, 0),
   LEFT JOIN chat_reads r ON r.chat_id = p.id AND r.email = $2
  WHERE p.id = $1`
 
+// before is the place in General of the last message from before the person $1 had an
+// account. They have not missed what was said until then.
+const before = `COALESCE((SELECT b.seq FROM chat_messages b WHERE b.chat_id = '` + GeneralID + `'
+	AND b.created_at < (SELECT u.created_at FROM users u WHERE u.email = $1) ORDER BY b.created_at DESC LIMIT 1), 0)`
+
+const generalChatSQL = `
+SELECT c.last_seq, c.last_change, GREATEST(COALESCE(r.read_seq, 0), ` + before + `), COALESCE(r.level, '')
+  FROM chats c
+  LEFT JOIN chat_reads r ON r.chat_id = c.id AND r.email = $1
+ WHERE c.id = '` + GeneralID + `'`
+
 // inDirect is the chats between people that the person at the address $n is in, by
 // who they are and not by the address: whoever is given it later is not in them.
 const inDirect = `SELECT m.chat_id FROM chat_people m JOIN users u ON u.person_id = m.person_id WHERE u.email = `
@@ -110,6 +123,12 @@ SELECT c.last_seq, c.last_change, COALESCE(r.read_seq, 0), COALESCE(r.level, '')
 // open is the chat by that id as the caller may open it now. It is the one decision
 // of who reads and writes a chat.
 func (s *Service) open(ctx context.Context, c Caller, id string) (*opened, error) {
+	if id == GeneralID {
+		o := opened{id: id}
+		err := s.cfg.DB.QueryRowContext(ctx, generalChatSQL, c.Email).Scan(&o.seq, &o.change, &o.readSeq, &o.level)
+		o.stored = true
+		return &o, notThere(err)
+	}
 	if strings.HasPrefix(id, directPrefix) {
 		return s.openDirect(ctx, c, id)
 	}
@@ -123,7 +142,7 @@ func (s *Service) open(ctx context.Context, c Caller, id string) (*opened, error
 }
 
 func (s *Service) openDirect(ctx context.Context, c Caller, id string) (*opened, error) {
-	if !c.direct || !s.sealed() {
+	if !c.Themselves || !s.sealed() {
 		return nil, ErrNotFound
 	}
 	o := opened{id: id, stored: true}
@@ -167,8 +186,12 @@ func (s *Service) writable(ctx context.Context, c Caller, id string) (*opened, e
 }
 
 // MayHear reports whether the caller on ctx may know that a chat changed. It is the
-// rule the chat is opened by.
+// rule the chat is opened by. The stream that asks is open to more people than the
+// routes of the chats, so what their gate asks is asked here.
 func (s *Service) MayHear(ctx context.Context, id string) (bool, error) {
+	if id == GeneralID && !knowledgepage.Projects(ctx).Chats {
+		return false, nil
+	}
 	c, err := s.CallerOf(ctx)
 	if err == nil {
 		_, err = s.open(ctx, c, id)
@@ -208,15 +231,14 @@ func (s *Service) peopleOf(ctx context.Context, chats []string) (map[string][]Pe
 	}); err != nil {
 		return nil, err
 	}
-	known, err := s.roster(ctx)
+	known, err := rosterWith(ctx, s, all, func(p in) string {
+		if p.Left {
+			return ""
+		}
+		return p.Email
+	})
 	if err != nil {
 		return nil, err
-	}
-	// Somebody with an account whom the kept list lacks came since it was read.
-	if slices.ContainsFunc(all, func(p in) bool { _, found := known.Known(p.Email); return !p.Left && !found }) {
-		if known, err = s.freshRoster(ctx); err != nil {
-			return nil, err
-		}
 	}
 	out := map[string][]Person{}
 	for _, p := range all {
@@ -257,6 +279,20 @@ func (s *Service) roster(ctx context.Context) (*roster.Roster, error) {
 	return s.readRoster(ctx)
 }
 
+// rosterWith is the people, read anew where the kept list lacks one of these: somebody
+// with an account whom it lacks came since it was read. The address is "" for whom it
+// need not have.
+func rosterWith[T any](ctx context.Context, s *Service, these []T, address func(T) string) (*roster.Roster, error) {
+	known, err := s.roster(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(these, func(one T) bool { a := address(one); _, found := known.Known(a); return a != "" && !found }) {
+		return s.freshRoster(ctx)
+	}
+	return known, nil
+}
+
 // freshRoster is the people as they are now.
 func (s *Service) freshRoster(ctx context.Context) (*roster.Roster, error) {
 	s.mu.Lock()
@@ -279,118 +315,17 @@ func personIn(known *roster.Roster, email string) Person {
 	return Person{Email: p.Email, Name: nameOr(p.Name, p.Email), Left: !found || p.Out}
 }
 
-// madeOwnKeySQL leaves out a key that is older than the person: somebody else had their
-// address before them, and made it.
-const madeOwnKeySQL = `SELECT EXISTS (SELECT 1 FROM api_keys k JOIN users u ON u.email = $2
-	WHERE k.id::TEXT = $1 AND LOWER(k.user_email) = $2 AND LOWER(k.created_by) = $2 AND k.created_at >= u.created_at)`
-
-func (s *Service) madeOwnKey(ctx context.Context, email, keyID string) (bool, error) {
-	var own bool
-	if err := s.cfg.DB.QueryRowContext(ctx, madeOwnKeySQL, keyID, email).Scan(&own); err != nil {
-		return false, fmt.Errorf("reading who made an API key: %w", err)
-	}
-	return own, nil
-}
-
-// Via says that a request is made by manage_chat, and how its caller signed in. A
-// request served in this process carries it in its context, where nothing that
-// arrives over the network can put it.
-type Via struct {
-	// Client is what the assistant calls itself, "" where it does not say.
-	Client string
-	// AuthType and KeyID are how the caller of the tool signed in.
-	AuthType, KeyID string
-	GoesOn          bool
-}
-
-type viaKey struct{}
-
-// WithVia returns ctx for a request that manage_chat makes.
-func WithVia(ctx context.Context, v Via) context.Context {
-	return context.WithValue(ctx, viaKey{}, v)
-}
-
-func viaOf(ctx context.Context) (Via, bool) {
-	v, ok := ctx.Value(viaKey{}).(Via)
-	return v, ok
-}
-
-// anAssistant is what a message says it was sent with where the assistant gave no
-// name.
-const anAssistant = "an assistant"
-
-// aProgram is what a message says that a program sent with a person's key.
-const aProgram = "an API key"
-
-// maxClient is how long the name of an assistant is that a message shows.
-const maxClient = 60
-
-func clientName(name string) string {
-	name = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if r < ' ' || r == 0x7f {
-			return ' '
-		}
-		return r
-	}, name)), " ")
-	if name == "" || strings.EqualFold(name, aProgram) {
-		return anAssistant
-	}
-	if r := []rune(name); len(r) > maxClient {
-		return string(r[:maxClient])
-	}
-	return name
-}
-
-// errByTool answers a tool that is not manage_chat, and an automation.
-var errByTool = refused(http.StatusForbidden, "chats are read and written with manage_chat, by a person's own assistant; an automation or another tool does neither")
-
 // CallerOf is who makes the request on ctx, which the portal's gate admitted.
 func (s *Service) CallerOf(ctx context.Context) (Caller, error) {
-	u := access.GetUser(ctx)
-	if u == nil || strings.TrimSpace(u.Email) == "" {
-		return Caller{}, refused(http.StatusForbidden, "chats are for people: this sign-in has no address")
+	who, err := asker.Of(ctx, s.cfg.DB)
+	if errors.Is(err, asker.ErrNoAddress) || errors.Is(err, asker.ErrByTool) {
+		return Caller{}, refused(http.StatusForbidden, err.Error())
 	}
-	signedIn, key := u.AuthType, u.APIKeyID
-	via, viaTool := viaOf(ctx)
-	if selfcall.ByRun(ctx) || selfcall.ByTool(ctx) && !viaTool {
-		return Caller{}, errByTool
+	if err != nil {
+		return Caller{}, fmt.Errorf("reading who asks: %w", err)
 	}
-	c := Caller{Email: strings.ToLower(strings.TrimSpace(u.Email)), projects: knowledgepage.Projects(ctx)}
-	if viaTool {
-		signedIn, key, c.goesOn = via.AuthType, via.KeyID, via.GoesOn
-		c.with = clientName(via.Client)
-	}
-	if c.projects.Err != nil {
-		return Caller{}, c.projects.Err
-	}
-	if access.InPerson(ctx) != "" {
-		c.direct = true
-		return c, nil
-	}
-	if !viaTool {
-		c.with = aProgram
-	}
-	var err error
-	c.direct, err = s.signedInThemselves(ctx, c.Email, signedIn, key)
-	return c, err
-}
-
-// signedInThemselves reports whether a sign-in, other than one in a browser, is the
-// person's own. An API key is where they made it for themselves: one that an
-// administrator made or renewed for them is the administrator's, and one of the
-// configuration file is nobody's. Any way to sign in that is not named here is not
-// their own.
-func (s *Service) signedInThemselves(ctx context.Context, email, authType, keyID string) (bool, error) {
-	switch authType {
-	case middleware.AuthTypeOIDC, middleware.AuthTypeOAuth:
-		return true, nil
-	case middleware.AuthTypeAPIKey:
-		if keyID == "" {
-			return false, nil
-		}
-		return s.madeOwnKey(ctx, email, keyID)
-	}
-	return false, nil
+	c := Caller{Asker: who, projects: knowledgepage.Projects(ctx)}
+	return c, c.projects.Err
 }
 
 // Direct says whether the caller can have chats with people here, and why not.
@@ -404,7 +339,7 @@ func (s *Service) CanDirect(c Caller) Direct {
 	switch {
 	case !s.sealed():
 		return Direct{Why: "Chats between people are stored encrypted, and this platform has no encryption key. An administrator sets ENCRYPTION_KEY to turn them on."}
-	case !c.direct:
+	case !c.Themselves:
 		return Direct{Why: "Chats between people open only for somebody who signed in themselves, or by an API key that they made for themselves."}
 	}
 	return Direct{On: true}

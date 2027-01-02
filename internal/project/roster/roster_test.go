@@ -57,3 +57,8 @@ func TestATeamIsEachPersonOnce(t *testing.T) {
 		"those named before they signed in are on it, and nobody who is out, even when named")
 	assert.Empty(t, staff().On(nil))
 }
+
+func TestEveryoneIsWhoIsNotOut(t *testing.T) {
+	assert.Equal(t, []string{"kim@example.com", "bo@example.com", "sam@example.com"}, addresses(staff().Everyone()), "by name, without who is out or closed")
+	assert.Empty(t, Of(nil).Everyone())
+}

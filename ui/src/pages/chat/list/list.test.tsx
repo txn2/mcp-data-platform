@@ -9,47 +9,86 @@ afterEach(endChats);
 
 const names = (part: string) => within(screen.getByRole("region", { name: part })).getAllByRole("link").map((l) => l.querySelector("bdi")!.textContent);
 const search = async (words: string) => fireEvent.change(await screen.findByRole("searchbox"), { target: { value: words } });
-const ready = () => screen.findByText("Kevin: Lunch at 12:30?");
+const ready = () => screen.findByRole("link", { name: /Emily, Kevin/ });
 
-describe("the list of chats", () => {
-  it("has what is new on top, with how much, and the rest as projects and people", async () => {
+describe("the list of channels", () => {
+  it("has General, then the projects by name where they are, and under them the people", async () => {
     serveChats();
     showChats("/chat");
     await ready();
-    expect(names("New")).toEqual(["Marcus Johnson", "Northwind website"]);
-    expect(names("Projects")).toEqual(["Quarterly reporting"]);
-    expect(names("People")).toEqual(["Emily, Kevin", "Lisa Chang", "Olivia Brooks"]);
+    expect(names("Channels")[0]).toBe("General");
+    const all = names("Channels");
+    expect(all[all.indexOf("Northwind website") + 1]).toBe("Signs and photos");
+    expect(all).toContain("Supplier onboarding");
+    expect(all).not.toContain("Spring sale 2025");
+    expect(names("Direct messages")).toEqual(["Marcus Johnson", "Emily, Kevin", "Lisa Chang", "Olivia Brooks"]);
     expect(screen.getByRole("link", { name: /Northwind website/ })).toHaveTextContent("3 new messages");
     expect(within(screen.getByRole("link", { name: /Lisa Chang/ })).getByRole("img", { name: "No alerts" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: /Emily, Kevin/ }));
-    expect(at()).toBe("/chat/cht-lunch");
-    await waitFor(() => expect(screen.getByRole("link", { name: /Emily, Kevin/ })).toHaveAttribute("aria-current", "true"));
+    const before = names("Channels");
+    fireEvent.click(screen.getByRole("link", { name: /Northwind website/ }));
+    expect(at()).toBe("/chat/prj_web");
+    await waitFor(() => expect(screen.getByRole("link", { name: /Northwind website/ })).toHaveAttribute("aria-current", "true"));
+    expect(names("Channels")).toEqual(before);
   });
 
-  it("shows the first ones of many, and all of them when asked", async () => {
+  it("is there again once a channel that was searched for is chosen, by a click or with Enter (#3768)", async () => {
+    serveChats();
+    showChats("/chat");
+    await ready();
+    const all = names("Channels");
+    await search("supp");
+    await waitFor(() => expect(names("Channels")).toEqual(["Supplier onboarding"]));
+    fireEvent.click(screen.getByRole("link", { name: /Supplier onboarding/ }));
+    await waitFor(() => expect(names("Channels")).toEqual(all));
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    await search("lisa");
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    expect(at()).toBe("/chat/" + screen.getByRole("link", { name: /Lisa Chang/ }).getAttribute("href")!.split("/").pop()!);
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+
+  it("opens General until something is chosen", async () => {
+    serveChats();
+    showChats("/chat");
+    await ready();
+    expect(await screen.findByRole("heading", { level: 2, name: "General" })).toBeInTheDocument();
+    expect(screen.getByText("Everyone is in this channel")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("shows the first of many people, and all of them when asked", async () => {
     serveChats("many");
     showChats("/chat");
     await ready();
-    expect(names("People")).toHaveLength(25);
-    fireEvent.click(within(screen.getByRole("region", { name: "People" })).getByRole("button", { name: /^Show all/ }));
-    expect(names("People").length).toBeGreaterThan(100);
+    expect(names("Direct messages")).toHaveLength(25);
+    fireEvent.click(within(screen.getByRole("region", { name: "Direct messages" })).getByRole("button", { name: /^Show all/ }));
+    expect(names("Direct messages").length).toBeGreaterThan(100);
     expect(screen.getByRole("link", { name: /Northwind website/ })).toHaveTextContent("99+");
   });
 
-  it("says so when there is none, and why nobody can be written to alone", async () => {
-    serveChats("empty");
+  it("says so when the reader is on no project, and why nobody can be written to alone", async () => {
+    serveChats("alone");
     showChats("/chat");
-    expect(await screen.findByText("No chats yet")).toBeInTheDocument();
-    expect(screen.queryByText("Choose a chat")).toBeNull();
-    // The chat of a project nobody wrote in yet is found by the project's name.
-    await search("website");
-    fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("link", { name: /website/i }));
-    expect(at()).toBe("/chat/prj_web");
+    expect(await screen.findByText(/^You are not on a project yet\./)).toBeInTheDocument();
+    expect(names("Channels")).toEqual(["General"]);
     endChats();
     serveChats("off");
     showChats("/chat");
     expect(await screen.findByText(/^Chats between people are turned off here\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New message" })).toBeNull();
+  });
+
+  it("leads to a channel with something new that is out of sight", async () => {
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const row = this.matches("[data-new]");
+      return { top: row ? 900 : 0, bottom: row ? 929 : 600, height: row ? 29 : 600 } as DOMRect;
+    });
+    serveChats();
+    showChats("/chat");
+    await ready();
+    fireEvent.click(await screen.findByRole("button", { name: "More new messages" }));
+    expect(document.activeElement).toHaveAttribute("data-new");
+    rect.mockRestore();
   });
 
   it("is asked for again when it could not be read", async () => {
@@ -69,28 +108,30 @@ describe("finding", () => {
     await ready();
     await search("called");
     const hit = await within(await screen.findByRole("region", { name: "Messages" })).findByRole("link");
-    expect(hit).toHaveTextContent("Lisa Chang in Northwind website");
+    expect(hit).toHaveTextContent("Northwind websiteLisa, ");
     expect(hit.querySelector("mark")).toHaveTextContent("called");
     fireEvent.click(hit);
     expect(window.location.pathname + window.location.search + window.location.hash).toBe("/chat/prj_web?thread=prj_web-m4#message-prj_web-m4-r2");
   });
 
-  it("says where a message is, and to whom it went in a chat with one person", async () => {
+  it("says where a message is, and who wrote it", async () => {
     serveChats();
     showChats("/chat");
     await ready();
     await search("day");
     const found = within(await screen.findByRole("region", { name: "Messages" }));
     await found.findAllByRole("link");
-    expect(found.getAllByRole("link").map((l) => l.querySelector(".truncate")!.textContent.trim())).toEqual(["Lisa Chang in Northwind website", "Sarah Chen to Marcus Johnson", "Priya Patel in Quarterly reporting", "Lisa Chang"]);
+    expect(found.getAllByRole("link").map((l) => l.querySelector(".items-baseline")!.textContent.split(",")[0])).toEqual(["Northwind websiteLisa", "Marcus JohnsonYou", "Quarterly reportingPriya", "GeneralPriya", "Lisa ChangLisa"]);
   });
 
-  it("finds a project nobody wrote in yet, and says when no message holds the words", async () => {
+  it("finds a channel nobody wrote in yet, with the project it is in, and says when no message holds the words", async () => {
     serveChats();
     showChats("/chat");
     await ready();
     await search("supplier");
-    expect(await screen.findByRole("link", { name: /Supplier onboarding/ })).toHaveTextContent("No messages yet");
+    await waitFor(() => expect(names("Channels")).toEqual(["Supplier onboarding"]));
+    await search("signs");
+    await waitFor(() => expect(within(screen.getByRole("region", { name: "Channels" })).getByRole("link")).toHaveTextContent("Signs and photosin Northwind website"));
     await search("elevator");
     expect(await screen.findByText("No message holds “elevator”.")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
@@ -135,4 +176,16 @@ describe("a new message", () => {
     await act("Cancel");
     expect(at()).toBe("/chat");
   });
+});
+
+it("names anybody in General, and says who is there without a button to add them", async () => {
+  serveChats();
+  showChats("/chat/general?about=1");
+  const side = within(await screen.findByRole("complementary", { name: "About this channel" }));
+  expect(await side.findByText(/^Everyone with an account here is in General\./)).toBeInTheDocument();
+  expect(side.queryByRole("region", { name: "Work items" })).toBeNull();
+  const box = screen.getByRole("textbox", { name: "Message to General" });
+  fireEvent.change(box, { target: { value: "@em", selectionStart: 3, selectionEnd: 3 } });
+  expect(await screen.findByRole("option", { name: /Emily Watson/ })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /Marcus Johnson/ })).toBeNull();
 });

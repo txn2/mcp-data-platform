@@ -1,4 +1,4 @@
-import { ChevronsLeft, ChevronsRight, Menu, Search, Shield, Star } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Menu, Shield, Star } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
 import type { NavBadge } from "./useNavBadges";
 import { inBar } from "./bar";
@@ -56,9 +56,8 @@ export function Rail({ sections, at, badges, isAdmin, open, onOpen, onGo, chosen
   );
 }
 
-const ON_A_PHONE = ["/", "/feedback", "/chat", "/work", "/projects"];
-/** Someone outside the organization has no Chat, no Work and no Projects. */
-const FROM_OUTSIDE = ["/", "/feedback", "/assets"];
+/** The rest is behind More, and search in the bar on top. Someone outside the organization has no Chat. */
+const ON_A_PHONE = ["/", "/chat", "/assets"];
 
 /** The badges of what is behind More, as one. */
 function behindMore(badges: Record<string, NavBadge>, shown: PortalSection[]): NavBadge | undefined {
@@ -68,8 +67,8 @@ function behindMore(badges: Record<string, NavBadge>, shown: PortalSection[]): N
 }
 
 /** On a phone, the bar at the bottom, where a thumb reaches it. */
-export function PhoneBar({ sections, at, badges, open, onOpen, onGo, onSearch }: Omit<Props, "isAdmin"> & { onSearch: () => void }) {
-  const shown = (sections.some((s) => s.path === "/work") ? ON_A_PHONE : FROM_OUTSIDE).flatMap((path) => sections.find((s) => s.path === path) ?? []);
+export function PhoneBar({ sections, at, badges, open, onOpen, onGo }: Omit<Props, "isAdmin">) {
+  const shown = ON_A_PHONE.flatMap((path) => sections.find((s) => s.path === path) ?? []);
   const here = sectionAt(sections, at);
   const elsewhere = !shown.some((s) => s.path === here) && !at.startsWith("/search");
   return (
@@ -77,7 +76,6 @@ export function PhoneBar({ sections, at, badges, open, onOpen, onGo, onSearch }:
       {shown.map((s) => (
         <BarButton key={s.path} phone icon={s.icon} label={s.label} badge={badges[s.path]} on={s.path === here} aria-current={s.path === here ? "page" : undefined} onClick={() => onGo(s.path)} />
       ))}
-      <BarButton phone icon={Search} label="Search" on={at.startsWith("/search")} aria-haspopup="dialog" onClick={onSearch} />
       <BarButton phone icon={Menu} label="More" badge={behindMore(badges, shown)} on={elsewhere} aria-expanded={open !== null} aria-haspopup="dialog" onClick={() => onOpen("all")} />
     </nav>
   );

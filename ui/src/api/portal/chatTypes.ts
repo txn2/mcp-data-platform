@@ -1,9 +1,25 @@
 import type { ReactionKind } from "./types";
 
-// Chats as the server answers them (#3602, #3603): the one of each project, and
-// those between people.
+// Chats as the server answers them (#3602, #3603, #3611): General, the one of each
+// project, and those between people.
 
-export type ChatKind = "project" | "direct";
+/** General is the channel that everyone is in. */
+export const GENERAL = "general";
+
+export type ChatKind = "general" | "project" | "direct";
+
+/** The project of a channel. */
+export interface ChatProject {
+  id: string;
+  name: string;
+  archived: boolean;
+  /** Starts the numbers of its work items. Another project may have the same. */
+  key?: string;
+  created_at?: string;
+  /** The project it is in, and the names of those above it, the topmost first: what the reader opens of them. */
+  parent?: string;
+  in?: string[];
+}
 
 /** What the reader is alerted about in a chat. */
 export type AlertLevel = "all" | "me" | "none";
@@ -29,15 +45,15 @@ export interface ChatLast {
 }
 
 export interface Chat {
-  /** The project's id, or the chat's own between people. */
+  /** "general", the project's id, or the chat's own between people. */
   id: string;
   kind: ChatKind;
   name: string;
-  /** Between people: the others. Of a project: nobody, since its team is who is in it. */
+  /** Between people: the others. Of a channel: nobody, since everyone or its team is who is in it. */
   people: ChatPerson[];
-  /** Everybody in it, with the reader. */
+  /** Everybody in it, with the reader. 0 for a channel in the list. */
   people_count: number;
-  project?: { id: string; name: string; archived: boolean };
+  project?: ChatProject;
   last?: ChatLast;
   /** What others wrote since the reader read it. */
   unread: number;
@@ -63,7 +79,7 @@ export interface ChatFile {
   picture?: boolean;
   /** Where its content is. "" once it was deleted elsewhere, or cannot be read. */
   href: string;
-  /** Of a project's chat: the file in the project's Resources. */
+  /** Of a channel: the file in Resources. */
   resource?: string;
 }
 

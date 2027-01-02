@@ -10,7 +10,7 @@ import { openHere } from "@/components/ui/list-name";
 import { Button } from "@/components/ui/button";
 import { NotLoaded } from "@/components/ui/say";
 import { PersonPicture } from "@/components/ui/values";
-import { otherOf, plainText, sayRowTime } from "@/lib/chat/words";
+import { firstName, plainText, sayRowTime } from "@/lib/chat/words";
 import { whyNot } from "@/lib/discussion";
 import { inBase } from "@/lib/inApp";
 import { scanMentions } from "@/lib/mentions";
@@ -50,7 +50,7 @@ export function WriteTo({ q, known, onNavigate }: PartProps & { /** The addresse
           const name = sayPerson([u.first_name, u.last_name].filter(Boolean).join(" "), u.email);
           return (
             <li key={u.email}>
-              <Button type="button" variant="ghost" className={cn(ROW, "h-auto justify-start font-normal whitespace-normal")} disabled={start.isPending} onClick={() => write(u)}>
+              <Button type="button" variant="ghost" className={cn(ROW, "h-auto justify-start py-1 font-normal whitespace-normal")} disabled={start.isPending} onClick={() => write(u)}>
                 <PersonPicture name={name} email={u.email} size="large" />
                 <span className="grid min-w-0"><span className="truncate"><bdi><Marked text={name} find={q} /></bdi></span>{name !== u.email && <span className="truncate text-xs text-muted-foreground">{u.email}</span>}</span>
               </Button>
@@ -85,17 +85,16 @@ const sayPart = ({ messages: { length: all }, more }: { messages: ChatHit[]; mor
 
 function Hit({ hit: { chat, message: m, excerpt }, q, names, onNavigate }: { hit: ChatHit; names: Record<string, string> } & PartProps) {
   const to = opened(toChat(chat.id), { thread: m.reply_to, message: m.id });
-  // With one person the chat has the name of whoever wrote, unless it was the reader.
-  const where = otherOf(chat) ? m.mine && "to" : "in";
   return (
     <li>
-      <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className={ROW}>
-        <PersonPicture name={m.by.name} email={m.by.email} size="large" />
+      <a href={inBase(to)} onClick={openHere(() => onNavigate(to))} className={cn(ROW, "py-1.5")}>
         <span className="grid min-w-0 flex-1">
-          <span className="truncate"><bdi>{m.by.name}</bdi> {where && <span className="text-muted-foreground">{where} <bdi>{chat.name}</bdi></span>}</span>
-          <span className="line-clamp-2 text-xs text-muted-foreground wrap-anywhere"><Marked text={plainText(excerpt, names)} find={q} /></span>
+          <span className="flex min-w-0 items-baseline justify-between gap-2">
+            <b className="truncate font-semibold"><bdi>{chat.name}</bdi></b>
+            <span className="max-w-3/5 shrink-0 truncate text-xs text-muted-foreground"><bdi>{m.mine ? "You" : firstName(m.by)}</bdi>, <time dateTime={m.at}>{sayRowTime(new Date(m.at))}</time></span>
+          </span>
+          <span className="line-clamp-2 text-soft-foreground wrap-anywhere"><Marked text={plainText(excerpt, names)} find={q} /></span>
         </span>
-        <time dateTime={m.at} className="shrink-0 text-xs text-muted-foreground">{sayRowTime(new Date(m.at))}</time>
       </a>
     </li>
   );

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/txn2/mcp-data-platform/internal/chat"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/project"
@@ -22,14 +23,14 @@ type projects struct {
 }
 
 // Opens reports whether the person at an address opens the project now, and the
-// portal's area that chats are in.
+// portal's area that chats are in. General asks for that area alone.
 func (p *projects) Opens(ctx context.Context, email, projectID string) (bool, error) {
 	who, err := p.as(ctx, email)
 	if err != nil {
 		return false, fmt.Errorf("reading the roles of a person: %w", err)
 	}
 	for _, a := range who {
-		if p.talks(a) && p.svc.Opens(ctx, a, projectID) {
+		if p.talks(a) && (projectID == chat.GeneralID || p.svc.Opens(ctx, a, projectID)) {
 			return true, nil
 		}
 	}

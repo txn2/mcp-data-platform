@@ -135,7 +135,7 @@ func (s *Service) payload(c Caller, o *opened, named bool) notification.Payload 
 		Chat: &notification.ChatNews{Named: named, Messages: 1, People: len(o.people)},
 	}
 	if !o.direct() {
-		p.ItemTitle = o.project.Name
+		p.ItemTitle = o.name()
 	}
 	return p
 }

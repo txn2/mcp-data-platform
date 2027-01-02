@@ -5,6 +5,7 @@ package mdwords
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -70,6 +71,44 @@ func Start(source string, limit int) string {
 		return ast.WalkContinue, nil
 	})
 	return cut(out.String(), limit)
+}
+
+// What Around keeps before and after the place.
+const (
+	aroundBefore = 60
+	aroundAfter  = 140
+)
+
+// Around is the words of source, in one line, around the first place that one of words
+// is at: they are in lower case. It looks in at most limit characters.
+func Around(source string, limit int, words []string) string {
+	line := Start(source, limit)
+	at := firstOf(strings.ToLower(line), words)
+	// Lower case can be longer than what it is of, and the place then another one.
+	if at > len(line) || !utf8.RuneStart((line + " ")[at]) {
+		at = 0
+	}
+	before, after := []rune(line[:at]), []rune(line[at:])
+	out := ""
+	if len(before) > aroundBefore {
+		before, out = before[len(before)-aroundBefore:], "…"
+	}
+	out += string(before)
+	if len(after) > aroundAfter {
+		return out + string(after[:aroundAfter]) + "…"
+	}
+	return out + string(after)
+}
+
+// firstOf is where the first of words begins in line, 0 where none is in it.
+func firstOf(line string, words []string) int {
+	first := -1
+	for _, w := range words {
+		if at := strings.Index(line, w); at >= 0 && (first < 0 || at < first) {
+			first = at
+		}
+	}
+	return max(first, 0)
 }
 
 // cut is s in at most limit characters, the last an ellipsis when it was longer.

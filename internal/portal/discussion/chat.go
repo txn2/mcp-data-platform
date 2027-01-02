@@ -17,16 +17,21 @@ import (
 // those of its topics are, in a folder of their own.
 const chatPlace = "chat:"
 
-// PlaceOfChat is the place of a project's chat, as the upload form takes it.
-func PlaceOfChat(projectID string) string { return chatPlace + projectID }
+// PlaceOfChat is the place of a project's chat, or of General by its id, as the upload
+// form takes it.
+func PlaceOfChat(chat string) string { return chatPlace + chat }
+
+// placeOfGeneral is the place of the chat that everyone is in, whose files are in the
+// Global library.
+const placeOfGeneral = chatPlace + libscope.GeneralID
 
 // chatFolder is the folder of the files of a project's chat.
 const chatFolder = libscope.Discussions + "/chat"
 
-// ForChat is the files that the caller of r names for a message of a project's
-// chat, by the rule of Attach.
-func (s *Service) ForChat(r *http.Request, projectID string, references []string) ([]threads.EventFile, error) {
-	got, err := s.Attach(r, PlaceOfChat(projectID), threads.Attaching{References: references})
+// ForChat is the files that the caller of r names for a message of General or of a
+// project's chat, by the rule of Attach.
+func (s *Service) ForChat(r *http.Request, chat string, references []string) ([]threads.EventFile, error) {
+	got, err := s.Attach(r, PlaceOfChat(chat), threads.Attaching{References: references})
 	return got.Files, err
 }
 
@@ -49,12 +54,16 @@ func (s *Service) Content(r *http.Request, reference string) (name string, conte
 	return res.DownloadName(), content, nil
 }
 
-// Discard deletes a file that the person uploaded into a project's chat and did not
-// send. It answers false for any other.
-func (s *Service) Discard(ctx context.Context, projectID, id, by string) (bool, error) {
+// Discard deletes a file that the person uploaded into General or a project's chat and
+// did not send. It answers false for any other.
+func (s *Service) Discard(ctx context.Context, chat, id, by string) (bool, error) {
+	projectID := chat
+	if PlaceOfChat(chat) == placeOfGeneral {
+		projectID = ""
+	}
 	var theirs bool
 	if err := s.cfg.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM portal_thread_uploads
-		WHERE resource_id = $1 AND project_id = $2 AND LOWER(uploaded_by) = LOWER($3))`, id, projectID, by).Scan(&theirs); err != nil {
+		WHERE resource_id = $1 AND COALESCE(project_id, '') = $2 AND page_id IS NULL AND LOWER(uploaded_by) = LOWER($3))`, id, projectID, by).Scan(&theirs); err != nil {
 		return false, fmt.Errorf("reading a file nobody posted: %w", err)
 	}
 	if !theirs || s.files.Store == nil {
@@ -63,14 +72,19 @@ func (s *Service) Discard(ctx context.Context, projectID, id, by string) (bool, 
 	return s.sweepOne(ctx, id)
 }
 
-// Erase deletes for good a file of a project's chat that no message shows any
-// longer. One that somebody moved out of the folder of the chat is kept.
+// ofAChat reports whether a file is where those of General or of a project's chat are.
+func ofAChat(res *resource.Resource) bool {
+	return res.Scope == resource.ScopeProject && res.Path == chatFolder || res.Scope == resource.ScopeGlobal && res.Path == libscope.GeneralChat
+}
+
+// Erase deletes for good a file of General or of a project's chat that no message shows
+// any longer. One that somebody moved out of the folder of the chat is kept.
 func (s *Service) Erase(ctx context.Context, id string) error {
 	if s.files.Store == nil {
 		return nil
 	}
 	res, err := s.files.Store.Get(ctx, id)
-	if resource.IsNotFound(err) || err == nil && res.Path != chatFolder {
+	if resource.IsNotFound(err) || err == nil && !ofAChat(res) {
 		return nil
 	}
 	if err != nil {

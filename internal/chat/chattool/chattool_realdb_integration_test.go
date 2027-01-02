@@ -25,7 +25,9 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/chat"
 	"github.com/txn2/mcp-data-platform/internal/chat/chathttp"
 	"github.com/txn2/mcp-data-platform/internal/httpjson"
+	"github.com/txn2/mcp-data-platform/internal/platform/notices"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/roster"
@@ -122,7 +124,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w.run(`INSERT INTO projects (id, name, created_by, work_key) VALUES ($1, 'Website', 'x', 'WEB'), ('prj_pay', 'Payroll', 'x', 'PAY'), ('prj_old', 'Website 2024', 'x', 'OLD')`, site)
 	knowledgepage.SetProjectScope(func(ctx context.Context) knowledgepage.ProjectAccess {
-		in := knowledgepage.ProjectAccess{Projects: []string{}}
+		in := knowledgepage.ProjectAccess{Projects: []string{}, Chats: portalperm.ShowsChats(ctx)}
 		if u := access.GetUser(ctx); u != nil {
 			in.Projects, _ = w.On(ctx, u.Email)
 		}
@@ -258,7 +260,12 @@ func TestEveryCommand_RealDB(t *testing.T) {
 	assert.Equal(t, "https://p.example.com/portal/chat/"+first.Chat+"#message-"+first.Message.ID, first.PortalURL)
 	n, err := w.tool.WithNew(w.as(ruiz))
 	require.NoError(t, err)
-	assert.Equal(t, 1, n, "the next session of the other is told of one chat")
+	require.Len(t, n.WroteToYou, 1)
+	assert.False(t, n.WroteToYou[0].At.IsZero())
+	n.WroteToYou[0].At = time.Time{}
+	assert.Equal(t, notices.ChatNews{ChatsWithNew: 1, WroteToYou: []notices.ChatSender{{
+		From: "Kim Lee", Email: kim, Chat: first.Chat, ChatKind: "direct", ChatName: "Kim Lee", Messages: 1,
+	}}}, n, "the next session of the other is told who wrote, and not what")
 
 	all := ok[chats](danas, m{"command": "list", "new": true})
 	require.Len(t, all.Chats, 1)
@@ -335,7 +342,7 @@ func TestNobodyIsGuessed_RealDB(t *testing.T) {
 		assert.Contains(t, kims.refused(m{"command": "send", "people": name, "text": "secret"}), holds, name)
 	}
 	assert.Contains(t, kims.refused(m{"command": "send", "people": []string{"Dana Ruiz", "Dana", "Zed"}, "text": "secret"}), "Zed")
-	assert.Zero(t, w.count(`SELECT COUNT(*) FROM chats`)+w.count(`SELECT COUNT(*) FROM chat_messages`))
+	assert.Zero(t, w.count(`SELECT COUNT(*) FROM chats WHERE id <> 'general'`)+w.count(`SELECT COUNT(*) FROM chat_messages`))
 
 	got := ok[sent](kims, m{"command": "send", "people": []string{"DANA cole", "ruiz"}, "text": "both of you"})
 	assert.Len(t, got.People, 2)

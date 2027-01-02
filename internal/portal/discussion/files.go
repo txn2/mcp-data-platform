@@ -180,7 +180,7 @@ func (s *Service) Attach(r *http.Request, place string, m threads.Attaching) (th
 	}
 	pg, err := s.writable(ctx, place)
 	if errors.Is(err, errGone) {
-		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project, or in one of its topics"})
+		return out, onlyFor(m, &threads.RefusedError{Status: http.StatusBadRequest, Msg: "files are attached only to a message on a page, an epic or a work item of a project, in one of its topics, or in a chat"})
 	}
 	if err != nil {
 		return out, err
@@ -270,9 +270,9 @@ func (s *Service) asked(ctx context.Context, c *resource.Claims, m threads.Attac
 	return out, nil
 }
 
-// ofProject is a file in the project's library: itself, or a copy of it.
+// ofProject is a file in the library of what pg is: itself, or a copy of it.
 func (s *Service) ofProject(ctx context.Context, c *resource.Claims, pg *page, res *resource.Resource) (*resource.Resource, error) {
-	if res.Scope == resource.ScopeProject && res.ScopeID == pg.project {
+	if scope, id := pg.library(); res.Scope == scope && res.ScopeID == id {
 		return res, nil
 	}
 	return s.copied(ctx, c, pg, res)

@@ -16,7 +16,7 @@ type List struct {
 }
 
 // @Summary      List the caller's chats
-// @Description  The chats the caller can open in which something was said, and those whose alerts they changed, the latest first: one for each project, and those between people. Each has its newest message, how many messages of others the caller has not read (at most 1000) and whether one of those names them. A chat between people is listed for the people in it, signed in themselves or by an API key they made for themselves, and for nobody else, an administrator included. An administrator is listed the chats of the projects whose team they are on, and those they took part in; they open the others by the project's ID. direct says whether the caller can have chats with people, and why not.
+// @Description  The chats of the caller, the one somebody wrote in last first and then those nobody wrote in, by name: General, which everyone is in and which comes first of these, one for each project whose team they are on, and those between people in which something was said. The chat of an archived project is not listed; it opens by the project's ID. Each has its newest message, how many messages of others the caller has not read (at most 1000) and whether one of those names them. A chat between people is listed for the people in it, signed in themselves or by an API key they made for themselves, and for nobody else, an administrator included. An administrator is listed the chats of the projects whose team they are on, and those they took part in; they open the others by the project's ID. A project says what it is in, as far as the caller opens it. direct says whether the caller can have chats with people, and why not.
 // @Tags         Chats
 // @Produce      json
 // @Success      200  {object}  List
@@ -43,6 +43,21 @@ func (a *API) list(r *http.Request, c chat.Caller) (answer, error) {
 func (a *API) unread(r *http.Request, c chat.Caller) (answer, error) {
 	n, err := a.Chats.Unread(r.Context(), c)
 	return answer{body: n}, err
+}
+
+// @Summary      List who wrote to the caller
+// @Description  Who wrote to the caller what they have not read yet, and in which chat, the latest first, at most 20: in chats between people, in messages that name them, and in the replies of threads they wrote in. Each says how many messages there are and when the newest was written, and nothing of what was written. Chats the caller wants no alerts from are left out. An assistant tells its person at the start of a session.
+// @Tags         Chats
+// @Produce      json
+// @Success      200  {object}  chat.Senders
+// @Failure      401  {object}  httpjson.ProblemDetail  "Nobody is signed in"
+// @Failure      403  {object}  httpjson.ProblemDetail
+// @Security     ApiKeyAuth
+// @Security     BearerAuth
+// @Router       /portal/chats/senders [get]
+func (a *API) senders(r *http.Request, c chat.Caller) (answer, error) {
+	out, err := a.Chats.Senders(r.Context(), c)
+	return answer{body: out}, err
 }
 
 // StartRequest names who a chat is with.

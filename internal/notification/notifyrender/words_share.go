@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/timewords"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/user"
@@ -216,11 +217,15 @@ func chatLetter(n notification.Notification, f facts) letter {
 	}
 	who := f.who(p.Actor)
 	l := letter{Person: p.Actor, Button: "Open the chat", Do: openIt}
+	in := "the chat of " + titled(p.ItemTitle, subjectName)
+	if p.ItemID == libscope.GeneralID {
+		in = p.ItemTitle
+	}
 	switch {
 	case p.ItemTitle != "" && c.Named:
-		l.Subject = who + " mentioned you in the chat of " + titled(p.ItemTitle, subjectName)
+		l.Subject = who + " mentioned you in " + in
 	case p.ItemTitle != "":
-		l.Subject = who + " wrote in the chat of " + titled(p.ItemTitle, subjectName)
+		l.Subject = who + " wrote in " + in
 	case c.Named && c.People > pair:
 		l.Subject = who + " mentioned you in a chat"
 	case c.People > pair:

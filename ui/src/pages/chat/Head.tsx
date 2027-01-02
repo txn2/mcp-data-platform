@@ -3,6 +3,7 @@ import { ArrowLeft, Info } from "lucide-react";
 import type { Chat, ChatMessage } from "@/api/portal/chatTypes";
 import { useWriters } from "@/api/portal/hooks/chats";
 import { IconButton } from "@/components/ui/button";
+import { isChannel } from "@/lib/chat/list";
 import { otherOf, sayWhoIsHere, sayWriting } from "@/lib/chat/words";
 import { ChatPicture } from "./ChatPicture";
 
@@ -22,12 +23,12 @@ export function Head({ chat, messages, inProject, about, onBack, onAbout }: Head
   const Name = inProject ? "h3" : "h2";
   return (
     <div className="flex min-h-14 shrink-0 items-center gap-2.5 border-b bg-card py-2 pr-2 pl-3">
-      {onBack ? <IconButton label="Back to all chats" className="-ml-2" onClick={onBack}><ArrowLeft aria-hidden /></IconButton> : <ChatPicture chat={chat} />}
+      {onBack ? <IconButton label="Back to all channels" className="-ml-2" onClick={onBack}><ArrowLeft aria-hidden /></IconButton> : <ChatPicture chat={chat} />}
       <div className="grid min-w-0 flex-1">
         <Name className="truncate text-base font-semibold" title={chat.name}><bdi>{chat.name}</bdi></Name>
-        <span className="truncate text-xs text-muted-foreground">{sayWhoIsHere(chat, seen)}</span>
+        <span className="truncate text-xs text-muted-foreground">{sayWhoIsHere(inProject ? { ...chat, project: undefined } : chat, seen)}</span>
       </div>
-      <IconButton label="About this chat" aria-expanded={about} onClick={onAbout}><Info aria-hidden /></IconButton>
+      <IconButton label={`About this ${isChannel(chat) ? "channel" : "chat"}`} aria-expanded={about} onClick={onAbout}><Info aria-hidden /></IconButton>
     </div>
   );
 }
