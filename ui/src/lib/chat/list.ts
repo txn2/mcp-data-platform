@@ -1,29 +1,54 @@
 import type { Chat } from "@/api/portal/chatTypes";
+import { compareNames, compareOrdinal } from "@/lib/sortByName";
 
-// How the chats of a person stand in their list (#3602).
+// How the channels and the direct messages of a person stand in their list (#3602, #3611).
 
 /** Somebody else wrote in it, and the reader wants to know. */
 export const isNew = (c: Pick<Chat, "unread" | "level">): boolean => c.unread > 0 && c.level !== "none";
 
-export interface Sections {
-  fresh: Chat[];
-  projects: Chat[];
-  people: Chat[];
+export const isChannel = (c: Pick<Chat, "kind">): boolean => c.kind !== "direct";
+
+/** A channel where it stands in the list. */
+export interface Channel {
+  chat: Chat;
+  /** How many of the projects it is in are above it. */
+  depth: number;
+  /** What tells its project from another one beside it of the same name. */
+  apart?: string;
+}
+
+const DAY = { month: "short", day: "numeric", year: "numeric" } as const;
+const created = (c: Chat, more = {}) => (c.project?.created_at ? `created ${new Date(c.project.created_at).toLocaleString("en-US", { ...DAY, ...more })}` : undefined);
+
+/** From one of the same name a project is told by its key. Two of one name often have one key as well, and are told by the day they were created, or by the minute. */
+const TELLS: ((c: Chat) => string | undefined)[] = [(c) => c.project?.key, (c) => created(c), (c) => created(c, { hour: "numeric", minute: "2-digit" })];
+
+function apartFrom(chat: Chat, here: Chat[]): string | undefined {
+  const same = here.filter((c) => c.name === chat.name);
+  if (same.length < 2) return undefined;
+  return (TELLS.find((tell) => new Set(same.map(tell)).size === same.length) ?? TELLS[TELLS.length - 1])?.(chat);
 }
 
 /**
- * What is new on top, and the rest by what it is, each in the order of the
- * server: the latest first. `stays` is a chat that was new when it was opened:
- * it keeps its place while it is read.
+ * General, and then the projects by name, each with those in it under it. What is
+ * new moves none of them. One whose parent is not in the list stands at the top.
  */
-export function sectionsOf(chats: Chat[], stays?: string): Sections {
-  const on = (c: Chat) => isNew(c) || c.id === stays;
-  const rest = chats.filter((c) => !on(c));
-  return { fresh: chats.filter(on), projects: rest.filter((c) => c.kind === "project"), people: rest.filter((c) => c.kind === "direct") };
+export function channelsOf(chats: Chat[]): Channel[] {
+  const projects = chats.filter((c) => c.kind === "project").sort((a, b) => compareNames(a.name, b.name) || compareOrdinal(a.id, b.id));
+  const there = new Set(projects.map((c) => c.id));
+  const parentOf = (c: Chat) => (c.project?.parent && there.has(c.project.parent) ? c.project.parent : "");
+  const under = (parent: string, depth: number): Channel[] => {
+    const here = projects.filter((c) => parentOf(c) === parent);
+    return here.flatMap((chat) => [{ chat, depth, apart: apartFrom(chat, here) }, ...under(chat.id, depth + 1)]);
+  };
+  return [...chats.filter((c) => c.kind === "general").map((chat) => ({ chat, depth: 0 })), ...under("", 0)];
 }
 
-/** The chat that is open is in the list too, also when nobody wrote in it yet. */
-export const withOpen = (chats: Chat[] | undefined, open?: Chat): Chat[] | undefined => (!chats || !open || chats.some((c) => c.id === open.id) ? chats : [open, ...chats]);
+/** The chats with people, in the order of the server: the latest first. One that is open is there before somebody wrote in it. */
+export function directOf(chats: Chat[], open?: Chat): Chat[] {
+  const direct = chats.filter((c) => c.kind === "direct");
+  return !open || open.kind !== "direct" || direct.some((c) => c.id === open.id) ? direct : [open, ...direct];
+}
 
 const words = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -35,8 +60,3 @@ export function chatsNamed(chats: Chat[], typed: string): Chat[] {
     return sought.every((w) => said.includes(w));
   });
 }
-
-/** A project that nobody wrote in yet, as a chat in the list. */
-export const emptyChat = ({ id, name }: { id: string; name: string }): Chat => ({
-  id, name, kind: "project", people: [], people_count: 0, project: { id, name, archived: false }, unread: 0, named: false, read_seq: 0, level: "me", can: { write: true, moderate: false },
-});

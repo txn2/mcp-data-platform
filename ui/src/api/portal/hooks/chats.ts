@@ -122,7 +122,7 @@ export function useAlertLevel(id: string) {
 }
 
 /** Who is in a chat, its files, and the work items named in it. */
-export const useAboutChat = (id: string) => useQuery({ queryKey: aboutKey(id), queryFn: () => apiFetch<ChatAbout>(chatPath(id, "/about")) });
+export const useAboutChat = (id: string, enabled = true) => useQuery({ queryKey: aboutKey(id), queryFn: () => apiFetch<ChatAbout>(chatPath(id, "/about")), enabled });
 export const aboutChanged = (qc: QueryClient, id: string) => void qc.invalidateQueries({ queryKey: aboutKey(id) });
 
 const searchKey = [...CHATS, "search"] as const;

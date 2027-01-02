@@ -247,8 +247,8 @@ const (
 	KindAssigned = "assigned"
 	// KindChat tells a person that somebody wrote in a chat (#3602, #3603). ItemID
 	// is the chat, EventID the message, Actor who wrote it and ItemTitle the
-	// project's name, empty for a chat between people. It says nothing of what was
-	// written. Chat holds the rest.
+	// project's name, or General, and empty for a chat between people. It says nothing
+	// of what was written. Chat holds the rest.
 	KindChat = "chat"
 )
 

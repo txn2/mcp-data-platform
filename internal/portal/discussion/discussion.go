@@ -28,6 +28,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcescan"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/internal/project/workref"
 	"github.com/txn2/mcp-data-platform/pkg/portal/threads"
@@ -82,8 +83,17 @@ type page struct {
 	project, key string
 	number       int
 	archived     bool
-	// chat is set for the chat of the project.
-	chat bool
+	// chat is set for the chat of the project, and general for the one of everyone,
+	// which has no project.
+	chat, general bool
+}
+
+// library is the library that the files of pg are in.
+func (pg *page) library() (scope resource.Scope, id string) {
+	if pg.general {
+		return resource.ScopeGlobal, ""
+	}
+	return resource.ScopeProject, pg.project
 }
 
 // target is what a thread about it names.
@@ -108,6 +118,9 @@ const (
 // find reads what a place (threads.Thread.Place) names: nil for a page or a
 // project that is not there.
 func (s *Service) find(ctx context.Context, place string) (*page, error) {
+	if place == placeOfGeneral {
+		return &page{title: "General", chat: true, general: true}, nil
+	}
 	pg, read, id := page{id: place}, pageSQL, place
 	if project, ok := threads.ProjectOfPlace(place); ok {
 		pg, read, id = page{}, projectSQL, project
@@ -136,6 +149,9 @@ func (pg *page) name() string {
 // discussion: discussions/ops-42, or a page's title, and discussions for the
 // topics of a project.
 func (pg *page) folder() string {
+	if pg.general {
+		return libscope.GeneralChat
+	}
 	if pg.chat {
 		return chatFolder
 	}
@@ -188,6 +204,12 @@ var errGone = &threads.RefusedError{Status: http.StatusNotFound, Msg: "this was 
 // opened is a page of a project, or a project, the caller on ctx can open.
 func (s *Service) opened(ctx context.Context, place string) (*page, error) {
 	pg, err := s.find(ctx, place)
+	if err == nil && pg.general {
+		if !portalperm.ShowsChats(ctx) {
+			return nil, errGone
+		}
+		return pg, nil
+	}
 	if errors.Is(err, sql.ErrNoRows) || err == nil && pg.project == "" {
 		return nil, errGone
 	}

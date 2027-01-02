@@ -1,8 +1,8 @@
-import { useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref, type RefObject } from "react";
 import { Paperclip } from "lucide-react";
 
-import type { Chat } from "@/api/portal/chatTypes";
-import { sayWritingIn } from "@/api/portal/hooks/chats";
+import type { Chat, ChatPerson } from "@/api/portal/chatTypes";
+import { sayWritingIn, useAboutChat } from "@/api/portal/hooks/chats";
 import { useMentionEligibility } from "@/api/portal/hooks";
 import { useNames } from "@/api/portal/hooks/names";
 import { ownNames } from "@/components/discussion/attachments";
@@ -55,20 +55,29 @@ export interface ChatBoxProps {
 const TOOLS: readonly ToolId[] = ["bold", "italic", "link", "code", "bullets", "quote", "person"];
 const HIGHEST = 160;
 
+/** Who is in a chat that is not a project's. Those of General are read for it. */
+function usePeopleIn({ kind, id, people }: Chat): ChatPerson[] | undefined {
+  const { data } = useAboutChat(id, kind === "general");
+  return kind === "general" ? data?.people : people;
+}
+
 /** The people and work items that can be named in a chat. */
-function useChatNaming({ kind, id, people }: Chat, project?: string): Naming {
-  const ofProject = useNamed({ type: "project", id }, project);
+function useChatNaming(chat: Chat, project?: string): Naming {
+  const ofProject = useNamed({ type: "project", id: chat.id }, project);
+  const people = usePeopleIn(chat) ?? [];
   const [typed, setTyped] = useState("");
-  if (kind === "project") return ofProject;
+  if (chat.kind === "project") return ofProject;
   const fits = people.filter((p) => !p.left && `${p.name} ${p.email}`.toLowerCase().includes(typed.toLowerCase()));
   return { people: fits.map(({ email, name }) => ({ email, name: name === email ? undefined : name })), onNaming: (query) => setTyped(query ?? "") };
 }
 
 /** Who is named in a text and will not see it. */
-function useNotHere({ kind, id, people }: Chat, me: string, text: string): string[] {
+function useNotHere(chat: Chat, me: string, text: string): string[] {
   const named = [...new Set(scanMentions(text).map((m) => m.email))].filter((email) => email !== me.toLowerCase());
-  const reached = useMentionEligibility({ type: "project", id }, kind === "project" ? named : []);
-  const away = named.filter((email) => (kind === "project" ? reached[email] === false : !people.some((p) => p.email.toLowerCase() === email)));
+  const project = chat.kind === "project";
+  const reached = useMentionEligibility({ type: "project", id: chat.id }, project ? named : []);
+  const people = usePeopleIn(chat);
+  const away = named.filter((email) => (project ? reached[email] === false : people && !people.some((p) => p.email.toLowerCase() === email)));
   const names = useNames(away);
   return away.map((email) => names[email] ?? sayAddress(email));
 }
@@ -135,10 +144,19 @@ function useBox(props: ChatBoxProps) {
   };
 }
 
+/** The cursor starts after what is there already: a browser puts it before. */
+function useAtEnd(area: RefObject<HTMLTextAreaElement | null>) {
+  useEffect(() => {
+    const box = area.current;
+    box?.setSelectionRange(box.value.length, box.value.length);
+  }, [area]);
+}
+
 /** Where a message of a chat is written: one line that grows with its text. */
 export function ChatBox(props: ChatBoxProps) {
   const { phone, refs } = useChatPlace();
   const { area, text, files, setText, sending, naming, preview: { previewing, set }, typing, add, dropped: { over, given }, giveUp, asking } = useBox(props);
+  useAtEnd(area);
   return (
     <div {...given} data-testid="chat-box" className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] rounded-md border border-input bg-card focus-within:border-ring focus-within:ring-1 focus-within:ring-ring", over && "border-dashed border-primary bg-selected")}>
       {previewing && <Seen value={text} mentions={scanMentions(text).map((m) => m.email)} refs={refs} />}

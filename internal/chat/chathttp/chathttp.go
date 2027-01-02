@@ -51,6 +51,7 @@ func (a *API) Mount(mux *http.ServeMux, wrap func(http.Handler) http.Handler) {
 	mux.Handle(methodGet+chatsPath, serve(a.list))
 	mux.Handle(methodPost+chatsPath, serve(a.start))
 	mux.Handle(methodGet+chatsPath+"/unread", serve(a.unread))
+	mux.Handle(methodGet+chatsPath+"/senders", serve(a.senders))
 	mux.Handle(methodGet+chatsPath+"/search", serve(a.search))
 	mux.Handle(methodGet+chatPath, serve(a.one))
 	mux.Handle(methodGet+chatPath+"/about", serve(a.about))

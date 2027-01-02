@@ -17784,6 +17784,7 @@ definitions:
         type: string
       kind:
         enum:
+        - general
         - project
         - direct
         type: string
@@ -17796,7 +17797,7 @@ definitions:
         - none
         type: string
       name:
-        description: Name is the project's, or the other people's.
+        description: Name is General, the project's, or the other people's.
         example: Website
         type: string
       named:
@@ -17804,14 +17805,14 @@ definitions:
         type: boolean
       people:
         description: People is the others of a chat between people, and empty for
-          a project's.
+          any other.
         items:
           $ref: '#/definitions/chat.Person'
         type: array
       people_count:
         description: |-
           PeopleCount is how many people are in it, the caller included. The list leaves
-          it 0 for a project's chat.
+          it 0 for General and for a project's chat.
         type: integer
       project:
         $ref: '#/definitions/chat.ProjectRef'
@@ -18009,9 +18010,29 @@ definitions:
     properties:
       archived:
         type: boolean
+      created_at:
+        type: string
       id:
         type: string
+      in:
+        example:
+        - Stores
+        items:
+          type: string
+        type: array
+      key:
+        description: |-
+          Key starts the numbers of its work items. With Created it tells two projects of
+          one name apart, which have the same key unless somebody gave one of them another.
+        example: WEB
+        type: string
       name:
+        type: string
+      parent:
+        description: |-
+          Parent is the project it is in, and In the names of those above it, the topmost
+          first. Both leave out what the caller does not open.
+        example: prj_3a90
         type: string
     type: object
   chat.Reaction:
@@ -18042,6 +18063,40 @@ definitions:
         description: Thread is the message it answers.
         example: msg_9f31
         type: string
+    type: object
+  chat.Sender:
+    properties:
+      at:
+        type: string
+      chat:
+        description: Chat is the chat's id, and Kind and Name are as its list has
+          them.
+        example: prj_0d6c1f
+        type: string
+      from:
+        $ref: '#/definitions/chat.Person'
+      kind:
+        enum:
+        - general
+        - project
+        - direct
+        type: string
+      messages:
+        description: Messages is how many there are, and At when the newest was written.
+        type: integer
+      name:
+        example: Website
+        type: string
+    type: object
+  chat.Senders:
+    properties:
+      more:
+        description: More is set where there are more of them.
+        type: boolean
+      senders:
+        items:
+          $ref: '#/definitions/chat.Sender'
+        type: array
     type: object
   chat.SharedFile:
     properties:
@@ -94178,15 +94233,19 @@ paths:
       - Notifications
   /portal/chats:
     get:
-      description: 'The chats the caller can open in which something was said, and
-        those whose alerts they changed, the latest first: one for each project, and
-        those between people. Each has its newest message, how many messages of others
-        the caller has not read (at most 1000) and whether one of those names them.
-        A chat between people is listed for the people in it, signed in themselves
-        or by an API key they made for themselves, and for nobody else, an administrator
-        included. An administrator is listed the chats of the projects whose team
-        they are on, and those they took part in; they open the others by the project''s
-        ID. direct says whether the caller can have chats with people, and why not.'
+      description: 'The chats of the caller, the one somebody wrote in last first
+        and then those nobody wrote in, by name: General, which everyone is in and
+        which comes first of these, one for each project whose team they are on, and
+        those between people in which something was said. The chat of an archived
+        project is not listed; it opens by the project''s ID. Each has its newest
+        message, how many messages of others the caller has not read (at most 1000)
+        and whether one of those names them. A chat between people is listed for the
+        people in it, signed in themselves or by an API key they made for themselves,
+        and for nobody else, an administrator included. An administrator is listed
+        the chats of the projects whose team they are on, and those they took part
+        in; they open the others by the project''s ID. A project says what it is in,
+        as far as the caller opens it. direct says whether the caller can have chats
+        with people, and why not.'
       produces:
       - application/json
       responses:
@@ -95092,6 +95151,35 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Search the caller's chats
+      tags:
+      - Chats
+  /portal/chats/senders:
+    get:
+      description: 'Who wrote to the caller what they have not read yet, and in which
+        chat, the latest first, at most 20: in chats between people, in messages that
+        name them, and in the replies of threads they wrote in. Each says how many
+        messages there are and when the newest was written, and nothing of what was
+        written. Chats the caller wants no alerts from are left out. An assistant
+        tells its person at the start of a session.'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/chat.Senders'
+        "401":
+          description: Nobody is signed in
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httpjson.ProblemDetail'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List who wrote to the caller
       tags:
       - Chats
   /portal/chats/unread:

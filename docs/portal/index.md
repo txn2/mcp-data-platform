@@ -91,7 +91,7 @@ The first time you open a section, a line under its name says what it is for. Cl
 
 Your picture at the top right opens the account menu: who you are signed in as, **Profile**, **Settings**, the look (as on this device, light or dark), the version and what is new in it, and **Sign out**.
 
-On a phone the sections and search are in a bar at the bottom, and everything else is under **More**.
+On a phone the bar at the bottom has Home, Chat, Assets and **More**, which opens every other section and has the number of what waits in them. Search is beside the help at the top.
 
 Leaving a page with unsaved changes asks first. When the connection is lost, a line says so over the page, which stays as it is, and when the platform was updated, a line offers to load the new version.
 

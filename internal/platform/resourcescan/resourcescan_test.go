@@ -76,7 +76,9 @@ func TestDiscussion(t *testing.T) {
 
 			require.NoError(t, scan(t.Context(), file("bad", "plans", resource.ScopeProject)))
 			require.NoError(t, scan(t.Context(), file("bad", "discussions/ops-1", resource.ScopeUser)))
+			require.NoError(t, scan(t.Context(), file("bad", "plans", resource.ScopeGlobal)))
 			assert.Len(t, scanner.read, 2)
+			require.ErrorAs(t, scan(t.Context(), file("bad", "chat", resource.ScopeGlobal)), &unclean, "a file sent in General")
 		})
 	}
 	assert.Nil(t, Discussion(nil, blobs, "b"))

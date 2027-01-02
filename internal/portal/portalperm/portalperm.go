@@ -285,6 +285,12 @@ func ReadsThreads(a persona.PortalAccess, admin bool) bool {
 	return admin || Refused(a, http.MethodGet, ThreadsRoute) == ""
 }
 
+// ShowsChats reports whether the portal shows chats to the caller the gate admitted on
+// ctx (#3602): what has to ask it for General, which everyone else is in (#3611).
+func ShowsChats(ctx context.Context) bool {
+	return Admits(ctx, http.MethodGet, portalPrefix+"chats")
+}
+
 // accessKey carries the caller's resolved portal permissions on a request's
 // context.
 type accessKey struct{}

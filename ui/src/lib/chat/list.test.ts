@@ -1,27 +1,37 @@
 import { expect, it } from "vitest";
 
 import type { Chat } from "@/api/portal/chatTypes";
-import { chatsNamed, isNew, sectionsOf, withOpen } from "./list";
+import { channelsOf, chatsNamed, directOf, isNew } from "./list";
 
 const chat = (id: string, more: Partial<Chat> = {}): Chat => ({ id, kind: "direct", name: id, people: [], people_count: 2, unread: 0, named: false, read_seq: 0, level: "all", can: { write: true, moderate: false }, ...more });
 const ids = (all: Chat[] = []) => all.map((c) => c.id);
 
-it("puts what is new on top, without what the reader wants no alerts from", () => {
-  const { fresh, projects, people } = sectionsOf([chat("a", { unread: 2 }), chat("p", { kind: "project" }), chat("quiet", { unread: 5, level: "none" }), chat("q", { kind: "project", unread: 1, level: "me" }), chat("b")]);
-  expect(ids(fresh)).toEqual(["a", "q"]);
-  expect(ids(projects)).toEqual(["p"]);
-  expect(ids(people)).toEqual(["quiet", "b"]);
+const channel = (id: string, name: string, parent?: string, more: Partial<Chat> = {}) => chat(id, { kind: "project", name, people: [], project: { id, name, archived: false, key: id.toUpperCase(), parent }, ...more });
+
+it("has General first, and the projects by name with those in them under them, whatever is new", () => {
+  const all = channelsOf([channel("w", "Website", "h", { unread: 4 }), chat("dana", { unread: 2 }), channel("z", "zoo"), channel("h", "Harbor"), channel("o", "Ops", "w"), channel("a", "Alone", "not-mine"), chat("general", { kind: "general", name: "General", people: [] })]);
+  expect(all.map((c) => `${c.depth} ${c.chat.name}`)).toEqual(["0 General", "0 Alone", "0 Harbor", "1 Website", "2 Ops", "0 zoo"]);
+});
+
+it("tells two of one name apart where nothing else does", () => {
+  const all = channelsOf([channel("h", "Harbor"), channel("a", "Website"), channel("b", "Website"), channel("c", "Website", "h")]);
+  expect(all.map((c) => c.apart)).toEqual([undefined, undefined, "A", "B"]);
+
+  // The key is made from the name, so two of one name have the same until somebody changes it.
+  const sameKey = (...days: string[]) => channelsOf(days.map((created_at, i) => channel(`p${i}`, "Website", undefined, { project: { id: `p${i}`, name: "Website", archived: false, key: "WEB", created_at } }))).map((c) => c.apart);
+  expect(sameKey("2026-03-04T12:00:00", "2026-05-09T12:00:00")).toEqual(["created Mar 4, 2026", "created May 9, 2026"]);
+  expect(sameKey("2026-03-04T12:00:00", "2026-03-04T15:30:00")).toEqual(["created Mar 4, 2026, 12:00 PM", "created Mar 4, 2026, 3:30 PM"]);
+});
+
+it("counts as new what the reader wants alerts from", () => {
+  expect(isNew(chat("x", { unread: 1 }))).toBe(true);
   expect(isNew(chat("x", { unread: 1, level: "none" }))).toBe(false);
 });
 
-it("keeps a chat under New while it is read", () => {
-  expect(ids(sectionsOf([chat("a"), chat("b")], "b").fresh)).toEqual(["b"]);
-});
-
-it("shows the open chat although the list does not have it, and once", () => {
-  expect(ids(withOpen([chat("a")], chat("b")))).toEqual(["b", "a"]);
-  expect(ids(withOpen([chat("a")], chat("a")))).toEqual(["a"]);
-  expect(withOpen(undefined, chat("a"))).toBeUndefined();
+it("shows the open chat with people although the list does not have it, and once", () => {
+  expect(ids(directOf([chat("a"), channel("p", "P")], chat("b")))).toEqual(["b", "a"]);
+  expect(ids(directOf([chat("a")], chat("a")))).toEqual(["a"]);
+  expect(ids(directOf([chat("a")], channel("p", "P")))).toEqual(["a"]);
 });
 
 it("finds a chat by every word, also by who is in it, without accents", () => {

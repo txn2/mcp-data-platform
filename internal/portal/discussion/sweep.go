@@ -100,7 +100,7 @@ func (s *Service) sweepOne(ctx context.Context, id string) (deleted bool, err er
 // gone already, or was moved out of the discussions, which keeps it.
 func (s *Service) remove(ctx context.Context, id string) (res *resource.Resource, removed bool, err error) {
 	res, err = s.files.Store.Get(ctx, id)
-	if resource.IsNotFound(err) || err == nil && !libscope.InDiscussions(res.Path) {
+	if resource.IsNotFound(err) || err == nil && !libscope.InConversation(string(res.Scope), res.Path) {
 		return nil, false, nil
 	}
 	if err != nil {

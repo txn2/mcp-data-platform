@@ -44951,7 +44951,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The chats the caller can open in which something was said, and those whose alerts they changed, the latest first: one for each project, and those between people. Each has its newest message, how many messages of others the caller has not read (at most 1000) and whether one of those names them. A chat between people is listed for the people in it, signed in themselves or by an API key they made for themselves, and for nobody else, an administrator included. An administrator is listed the chats of the projects whose team they are on, and those they took part in; they open the others by the project's ID. direct says whether the caller can have chats with people, and why not.",
+                "description": "The chats of the caller, the one somebody wrote in last first and then those nobody wrote in, by name: General, which everyone is in and which comes first of these, one for each project whose team they are on, and those between people in which something was said. The chat of an archived project is not listed; it opens by the project's ID. Each has its newest message, how many messages of others the caller has not read (at most 1000) and whether one of those names them. A chat between people is listed for the people in it, signed in themselves or by an API key they made for themselves, and for nobody else, an administrator included. An administrator is listed the chats of the projects whose team they are on, and those they took part in; they open the others by the project's ID. A project says what it is in, as far as the caller opens it. direct says whether the caller can have chats with people, and why not.",
                 "produces": [
                     "application/json"
                 ],
@@ -45099,6 +45099,46 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "No such chat, or the caller cannot open it",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/portal/chats/senders": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Who wrote to the caller what they have not read yet, and in which chat, the latest first, at most 20: in chats between people, in messages that name them, and in the replies of threads they wrote in. Each says how many messages there are and when the newest was written, and nothing of what was written. Chats the caller wants no alerts from are left out. An assistant tells its person at the start of a session.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Chats"
+                ],
+                "summary": "List who wrote to the caller",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/chat.Senders"
+                        }
+                    },
+                    "401": {
+                        "description": "Nobody is signed in",
+                        "schema": {
+                            "$ref": "#/definitions/httpjson.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httpjson.ProblemDetail"
                         }
@@ -111596,6 +111636,7 @@ const docTemplate = `{
                 "kind": {
                     "type": "string",
                     "enum": [
+                        "general",
                         "project",
                         "direct"
                     ]
@@ -111612,7 +111653,7 @@ const docTemplate = `{
                     ]
                 },
                 "name": {
-                    "description": "Name is the project's, or the other people's.",
+                    "description": "Name is General, the project's, or the other people's.",
                     "type": "string",
                     "example": "Website"
                 },
@@ -111621,14 +111662,14 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "people": {
-                    "description": "People is the others of a chat between people, and empty for a project's.",
+                    "description": "People is the others of a chat between people, and empty for any other.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/chat.Person"
                     }
                 },
                 "people_count": {
-                    "description": "PeopleCount is how many people are in it, the caller included. The list leaves\nit 0 for a project's chat.",
+                    "description": "PeopleCount is how many people are in it, the caller included. The list leaves\nit 0 for General and for a project's chat.",
                     "type": "integer"
                 },
                 "project": {
@@ -111901,11 +111942,33 @@ const docTemplate = `{
                 "archived": {
                     "type": "boolean"
                 },
+                "created_at": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
+                "in": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "Stores"
+                    ]
+                },
+                "key": {
+                    "description": "Key starts the numbers of its work items. With Created it tells two projects of\none name apart, which have the same key unless somebody gave one of them another.",
+                    "type": "string",
+                    "example": "WEB"
+                },
                 "name": {
                     "type": "string"
+                },
+                "parent": {
+                    "description": "Parent is the project it is in, and In the names of those above it, the topmost\nfirst. Both leave out what the caller does not open.",
+                    "type": "string",
+                    "example": "prj_3a90"
                 }
             }
         },
@@ -111946,6 +112009,53 @@ const docTemplate = `{
                     "description": "Thread is the message it answers.",
                     "type": "string",
                     "example": "msg_9f31"
+                }
+            }
+        },
+        "chat.Sender": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "chat": {
+                    "description": "Chat is the chat's id, and Kind and Name are as its list has them.",
+                    "type": "string",
+                    "example": "prj_0d6c1f"
+                },
+                "from": {
+                    "$ref": "#/definitions/chat.Person"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "general",
+                        "project",
+                        "direct"
+                    ]
+                },
+                "messages": {
+                    "description": "Messages is how many there are, and At when the newest was written.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Website"
+                }
+            }
+        },
+        "chat.Senders": {
+            "type": "object",
+            "properties": {
+                "more": {
+                    "description": "More is set where there are more of them.",
+                    "type": "boolean"
+                },
+                "senders": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/chat.Sender"
+                    }
                 }
             }
         },

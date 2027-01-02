@@ -19,6 +19,11 @@ type summary struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// In is the names of the projects that its project is in, the topmost first, and
+	// ProjectKey and ProjectCreated tell two projects of one name apart.
+	In             []string   `json:"in,omitempty"`
+	ProjectKey     string     `json:"project_key,omitempty"`
+	ProjectCreated *time.Time `json:"project_created_at,omitempty"`
 	// People is the others in a direct chat.
 	People []person `json:"people,omitempty"`
 	// PeopleCount is everyone in it.
@@ -67,7 +72,7 @@ type message struct {
 	Reactions []chat.Reaction `json:"reactions,omitempty"`
 }
 
-// file is a file of a message. That of a project's chat has a reference.
+// file is a file of a message. That of General or of a project's chat has a reference.
 type file struct {
 	ID        string `json:"id,omitempty"`
 	Reference string `json:"reference,omitempty"`
@@ -90,6 +95,9 @@ func (t *Tool) summaryOf(c *chat.Chat) summary {
 	out := summary{
 		ID: c.ID, Kind: c.Kind, Name: c.Name, People: peopleOf(c.People), PeopleCount: c.PeopleCount,
 		New: c.Unread, Named: c.Named, ReadSeq: c.ReadSeq, CanWrite: c.Can.Write, WhyNot: c.WhyNot, PortalURL: t.link(c.ID, ""),
+	}
+	if c.Project != nil {
+		out.In, out.ProjectKey, out.ProjectCreated = c.Project.In, c.Project.Key, c.Project.Created
 	}
 	if l := c.Last; l != nil {
 		out.Last = &last{Seq: l.Seq, From: l.By.Name, Mine: l.Mine, At: l.At, Text: l.Text}

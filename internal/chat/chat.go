@@ -1,9 +1,11 @@
-// Package chat is the chats of the portal (#3602, #3603): one for each project, and
-// those between two to eight people.
+// Package chat is the chats of the portal (#3602, #3603, #3611): General, one for each
+// project, and those between two to eight people.
 //
 // Who opens a chat is decided in open.go and nowhere else, on every read, for every
 // live event and before every email:
 //
+//   - General is open to everyone whom the portal shows chats, which its gate decides:
+//     nobody of an external persona.
 //   - A project's chat is open to whoever opens the project now.
 //   - A chat between people is open to the people in it, signed in as themselves, by
 //     a key they made for themselves or through manage_chat. Nobody else opens one:
@@ -30,6 +32,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/chat/chatfile"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/roster"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
@@ -38,8 +41,15 @@ import (
 
 // Kinds of chats.
 const (
+	KindGeneral = "general"
 	KindProject = "project"
 	KindDirect  = "direct"
+)
+
+// General is the one chat that everyone is in: its id, and what it is called.
+const (
+	GeneralID   = libscope.GeneralID
+	generalName = "General"
 )
 
 // How loud a chat is for a person: every message alerts them, only one that names
@@ -136,7 +146,8 @@ func (s *Service) Close() { s.rate.Close() }
 
 // Projects says who opens which project.
 type Projects interface {
-	// Opens reports whether the person at an address opens the project now.
+	// Opens reports whether the person at an address opens the project now, and for
+	// GeneralID whether chats are open to them at all.
 	Opens(ctx context.Context, email, projectID string) (bool, error)
 	// On is the projects whose team, or that of one above, the caller on ctx is on.
 	On(ctx context.Context, email string) ([]string, error)
@@ -168,13 +179,13 @@ type Person struct {
 // Chat is a chat as its list says it.
 type Chat struct {
 	ID   string `json:"id" example:"prj_0d6c1f"`
-	Kind string `json:"kind" enums:"project,direct"`
-	// Name is the project's, or the other people's.
+	Kind string `json:"kind" enums:"general,project,direct"`
+	// Name is General, the project's, or the other people's.
 	Name string `json:"name" example:"Website"`
-	// People is the others of a chat between people, and empty for a project's.
+	// People is the others of a chat between people, and empty for any other.
 	People []Person `json:"people"`
 	// PeopleCount is how many people are in it, the caller included. The list leaves
-	// it 0 for a project's chat.
+	// it 0 for General and for a project's chat.
 	PeopleCount int         `json:"people_count"`
 	Project     *ProjectRef `json:"project,omitempty"`
 	Last        *Last       `json:"last,omitempty"`
@@ -199,6 +210,14 @@ type ProjectRef struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Archived bool   `json:"archived"`
+	// Key starts the numbers of its work items. With Created it tells two projects of
+	// one name apart, which have the same key unless somebody gave one of them another.
+	Key     string     `json:"key,omitempty" example:"WEB"`
+	Created *time.Time `json:"created_at,omitempty"`
+	// Parent is the project it is in, and In the names of those above it, the topmost
+	// first. Both leave out what the caller does not open.
+	Parent string   `json:"parent,omitempty" example:"prj_3a90"`
+	In     []string `json:"in,omitempty" example:"Stores"`
 }
 
 // Can is what the caller may do in a chat.

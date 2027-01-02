@@ -34,7 +34,7 @@ func (e *UncleanError) Refused() (status int, msg string) {
 }
 
 // Discussion judges the stored content of a file in the discussions of a
-// project (#3595), a new one and each version after it: whoever attached a file
+// project (#3595) or of General (#3611), a new one and each version after it: whoever attached a file
 // may replace it, so scanning only the first would let anything follow. A file
 // anywhere else is taken as it is. It is nil without a scanner.
 func Discussion(scanner Scanner, blobs resource.S3Client, bucket string) func(context.Context, *resource.Resource) error {
@@ -42,7 +42,7 @@ func Discussion(scanner Scanner, blobs resource.S3Client, bucket string) func(co
 		return nil
 	}
 	return func(ctx context.Context, res *resource.Resource) error {
-		if res.Scope != resource.ScopeProject || !libscope.InDiscussions(res.Path) {
+		if !libscope.InConversation(string(res.Scope), res.Path) {
 			return nil
 		}
 		err := scanner.AdmitFile(ctx, filescan.SourceDiscussion, storedFile(blobs, bucket, res))

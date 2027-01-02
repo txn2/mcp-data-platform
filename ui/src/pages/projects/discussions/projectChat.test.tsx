@@ -39,7 +39,7 @@ it("opens a thread and About beside it, and does not offer the project it is in"
   fireEvent.click(await screen.findByRole("button", { name: /^2 replies/ }));
   expect(at()).toBe(`${TOPICS}/chat?thread=prj_web-m4`);
   expect(await screen.findByText("They just called again.")).toBeInTheDocument();
-  await press("About this chat");
+  await press("About this channel");
   expect(at()).toBe(`${TOPICS}/chat?about=1`);
   const side = within(await screen.findByRole("complementary", { name: /^About/ }));
   expect(await side.findByText("Emily Watson")).toBeInTheDocument();

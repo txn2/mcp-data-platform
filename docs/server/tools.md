@@ -34,7 +34,7 @@ mcp-data-platform provides tools from five integrated toolkits. Each tool can be
 | Platform | `manage_prompt` | Resolve and run prompts by any handle (`use`), plus create, update, delete, list, get, the script-reference commands (attach_script, detach_script), and the content verbs (patch, locate, get_content, outline, stats, diff) |
 | Platform | `manage_application` | Release an application built on the platform (schema, scripts, endpoints, forms, sources, assets) as a pinned set, roll it back, and move it between deployments |
 | Platform | `manage_project` | Keep a team's work together: a page about it, knowledge pages, a Resources folder, a team with roles, links to the sites, applications, automations, assets and connections made for it, its epics and work items, and what is logged on them |
-| Platform | `manage_chat` | Read and write the chats that the person has in the portal: the chat of each project and direct chats between people. Write to somebody, wait for an answer, search, react, and read a file that was sent |
+| Platform | `manage_chat` | Read and write the chats that the person has in the portal: General, the channel of each project and direct chats between people. Write to somebody, wait for an answer, search, react, and read a file that was sent |
 | Platform | `manage_approval` | Request an administrator's approval of a form's version for people who are not signed in, file a call a policy held, list requests, and decide one (an allowance of calls until a time for a held call) |
 | Platform | `manage_script` | Build and change automations. Author, validate, and dry-run managed scripts: small governed Starlark programs for a process whose logic is settled and will repeat, and the tool for a request to automate work or run it on a schedule |
 
@@ -1611,21 +1611,21 @@ A version of a file an automation needs approved is a request too (#2439): `kind
 
 ### manage_chat
 
-`manage_chat` reads and writes the [chats](../portal/chat.md) of the person the assistant works for (#3605): the chat of each project they can open, and their direct chats with two to eight people. What it sends stands there as that person's, marked with the assistant's name. It is registered wherever the platform has a database.
+`manage_chat` reads and writes the [chats](../portal/chat.md) of the person the assistant works for (#3605): General, which everyone with an account is in, the channel of each project they can open, and their direct chats with two to eight people (#3768). What it sends stands there as that person's, marked with the assistant's name. It is registered wherever the platform has a database.
 
 | Command | Arguments | Does |
 |---|---|---|
-| `list` | `new`, `limit` | Their chats, the latest first, with how many messages are new in each. `new: true` leaves out those with nothing new |
+| `list` | `new`, `limit` | General, the channel of each project whose team they are on, also where nobody has written yet, and their direct chats, with how many messages are new in each. The latest comes first, and then those without a message. A project has its `project_key`, `project_created_at` and, under `in`, the projects it is in. `new: true` leaves out those with nothing new |
 | `read` | `before`, `after`, `message`, `limit`, `wait_seconds` | The latest messages. `after` reads what came after a place in the chat (`seq`), replies included; `message` one message with its replies. `wait_seconds`, at most 300, answers as soon as somebody else writes, or with no messages when the time is over |
 | `search` | `query`, `limit` | The messages that hold every word, in all of their chats or the one that is named |
 | `send` | `text`, `files`, `reply_to`, `go_on` | A message, at most 20,000 characters and 20 files by their `mcp:resource:<id>` references. The chat is made when those people have none |
-| `edit`, `delete` | `message`, `text` | Changes or deletes a message they wrote; a Lead deletes any in the project's chat |
+| `edit`, `delete` | `message`, `text` | Changes or deletes a message they wrote; a Lead deletes any in the project's channel, and an administrator any in General |
 | `react` | `message`, `reaction`, `on` | `thumbs_up`, `celebrate`, `heart`, `smile`, `eyes` or `thanks` |
 | `mark_read` | `seq` | Counts the chat as read, up to `seq` or to its end. Reading with this tool marks nothing as read |
 | `about` | | Who is in the chat, its files and the work items named in it |
-| `read_file` | `file` | A file of a direct chat. A file of a project's chat is a resource and is read by its reference |
+| `read_file` | `file` | A file of a direct chat. A file of General or of a project's channel is a resource and is read by its reference |
 
-A chat is named by one of `chat` (its id), `people` (names or addresses, without the person themselves) and `project` (its id or name). A name that fits more than one person, or nobody, sends nothing: the answer says who it may be, for the assistant to ask.
+A chat is named by one of `chat` (its id, `general` for General), `people` (names or addresses, without the person themselves) and `project` (its id or name). A name that fits more than one person, or nobody, sends nothing: the answer says who it may be, for the assistant to ask.
 
 ```json
 {"command": "send", "people": "marcus@example.com", "text": "The export fix is in process: WEB-42"}
@@ -1640,7 +1640,7 @@ After 20 messages in a row from assistants a chat refuses the next one until a p
 
 **A script cannot call it** (to tell somebody what a run did, call `platform.notify`), and neither can an assistant on **Run as** another persona.
 
-`platform_info` has `chats_with_new_messages`, the number of chats with something new, and nothing of what they say. The audit log keeps who called which command in which chat, and leaves out the text, the names of files and the words searched for.
+`platform_info` has `wrote_to_you` (#3768): who wrote to the person what they have not read, in a direct chat, by naming them, or in a thread they wrote in, at most 20 with the latest first. Each has `from`, `email`, `chat`, `chat_kind`, `chat_name`, `messages` and `at`, and nothing of what was written; `wrote_to_you_more` says that there are more. The assistant is told to begin with it, and each new session has it until it is read. Chats the person wants no alerts from are left out. `chats_with_new_messages` is the number of chats with something new. The audit log keeps who called which command in which chat, and leaves out the text, the names of files and the words searched for.
 
 A persona that lists its tools by name needs `manage_chat` added to its list. The knowledge page `mcp:knowledge_page:platform-chat` is the built-in guide for assistants.
 

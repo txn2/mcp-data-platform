@@ -55,6 +55,18 @@ func byName(a, b Person) int {
 	return cmp.Or(strings.Compare(strings.ToLower(cmp.Or(a.Name, a.Email)), strings.ToLower(cmp.Or(b.Name, b.Email))), strings.Compare(a.Email, b.Email))
 }
 
+// Everyone is who has signed in and is not Out, by name.
+func (r *Roster) Everyone() []Person {
+	out := make([]Person, 0, len(r.people))
+	for _, p := range r.people {
+		if !p.Out {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, byName)
+	return out
+}
+
 // Behind is the people who hold a persona, by name.
 func (r *Roster) Behind(persona string) []Person { return r.behind[persona] }
 

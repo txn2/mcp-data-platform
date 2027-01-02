@@ -56,23 +56,24 @@ type Input struct {
 	File     string `json:"file,omitempty"`
 }
 
-const description = `Read and write the chats that the person you work for has in the portal: the chat of each project they open, and direct chats between two to eight people. What you send stands there as theirs, marked as sent with you, and everyone in the chat sees it.
+const description = `Read and write the chats that the person you work for has in the portal: General, which everyone here is in, the channel of each project they are on, and direct chats between two to eight people. What you send stands there as theirs, marked as sent with you, and everyone in the chat sees it.
 
 Commands:
-- list: their chats, the latest first, with how much is new in each. new=true leaves out those with nothing new.
+- list: their chats, the one somebody wrote in last first, with how much is new in each. Channels that nobody wrote in yet are there too. new=true leaves out those with nothing new.
 - read: the latest messages of a chat. before reads earlier ones. after reads what others wrote after that place, replies included. message reads one message with its replies, in full. wait_seconds waits for the next message from somebody else, and answers as soon as it is there.
 - search: messages that hold the words in query, in all of their chats or in the one you name.
 - send: text, files, or both. reply_to answers in the thread of a message.
 - edit, delete, react: a message they wrote is changed or deleted; anyone's is reacted to.
 - mark_read: their chat counts as read up to seq, or to its end. Reading with this tool does not mark anything as read.
 - about: who is in a chat, the files in it and the work items it names.
-- read_file: a file of a direct chat. A file of a project's chat is in the project's Resources: open it by its reference.
+- read_file: a file of a direct chat. A file of General or of a project's channel is in Resources: open it by its reference.
 
-Name the chat with one of: chat (its id), people (names or addresses, without the person you work for), project (its id or name). To write to somebody, send with people; the chat is made if there is none yet.
+Name the chat with one of: chat (its id, "general" for General), people (names or addresses, without the person you work for), project (its id or name). To write to somebody, send with people; the chat is made if there is none yet.
 
 Before you send:
 - Ask the person you work for first, unless they told you to write this to these people. Told once is enough, and a standing request counts, such as "answer Dan once the file is there".
-- Ask before you send a file they did not name.
+- Everyone here reads General. Write there only what the person wants everyone to read.
+- Ask before you send a file they did not name. One that is sent in General can be opened by everyone here.
 - If a name fits more than one person, nothing is sent and the answer says who they are. Ask which one.
 
 To work with somebody else's assistant, send, then read with wait_seconds and after set to the seq of your last read. After 20 messages in a row from assistants a chat waits for a person: tell yours, and send with go_on once they said to go on.
@@ -112,7 +113,7 @@ func schema() map[string]any {
 	return map[string]any{
 		kType: "object", "required": []string{"command"}, "properties": map[string]any{
 			"command":      map[string]any{kType: tText, kEnum: commandNames, kDesc: "The operation."},
-			kChat:          text("The id of a chat, from list."),
+			kChat:          text("The id of a chat, from list. \"general\" is General."),
 			"people":       words("The others in a direct chat, by name or address: \"Dana Ruiz\", or [\"dana@example.com\", \"sam@example.com\"]."),
 			"project":      text("The project whose chat it is, by id or name."),
 			"message":      text("read, edit, delete, react: the id of a message. For read it is the first of a thread: the reply_to of a reply."),

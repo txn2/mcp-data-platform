@@ -200,7 +200,7 @@ test.describe("on a phone", () => {
 
   test("the bar below, All sections and search all work, and nothing is wider than the screen", async ({ page }) => {
     await authenticate(page);
-    await expect(bar(page).getByRole("button")).toHaveCount(7);
+    await expect(bar(page).getByRole("button")).toHaveCount(4);
     await noViolations(page);
     await bar(page).getByRole("button", { name: /^More/ }).tap();
     const sheet = page.getByRole("dialog", { name: "All sections" });
@@ -210,7 +210,7 @@ test.describe("on a phone", () => {
     await page.getByRole("dialog", { name: "Admin menu" }).getByRole("button", { name: "Keys" }).tap();
     await expect(page.locator("h1")).toHaveText("Keys");
 
-    await bar(page).getByRole("button", { name: /^Search/ }).tap();
+    await page.getByRole("banner").getByRole("button", { name: "Search", exact: true }).tap();
     await expect(field(page)).toBeFocused();
     await field(page).fill("revenue");
     await page.getByRole("option", { name: /^All results for/ }).tap();

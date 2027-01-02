@@ -17,7 +17,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/txn2/mcp-data-platform/internal/chat"
+	"github.com/txn2/mcp-data-platform/internal/chat/asker"
 	"github.com/txn2/mcp-data-platform/internal/portalcall"
 	"github.com/txn2/mcp-data-platform/internal/wirejson"
 	"github.com/txn2/mcp-data-platform/pkg/middleware"
@@ -64,11 +64,11 @@ func (t *Tool) handle(ctx context.Context, req *mcp.CallToolRequest, in Input) (
 	if !ok {
 		return failed("command is one of " + strings.Join(commandNames, ", "))
 	}
-	via := chat.Via{Client: clientOf(req), GoesOn: in.GoOn}
+	via := asker.Via{Client: clientOf(req), GoesOn: in.GoOn}
 	if pc != nil {
 		via.AuthType, via.KeyID = pc.AuthType, pc.APIKeyID
 	}
-	out, err := run(chat.WithVia(ctx, via), in)
+	out, err := run(asker.WithVia(ctx, via), in)
 	if err != nil {
 		return failed(err.Error())
 	}

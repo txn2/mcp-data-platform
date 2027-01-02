@@ -24,7 +24,7 @@ import (
 // another. A place they cannot open answers as one that is not there.
 func (s *Service) Place(ctx context.Context, c *resource.Claims, place, filename string) (*resource.NewResource, error) {
 	pg, err := s.find(ctx, place)
-	if resource.IsNotFound(err) || err == nil && !s.readsProject(c, pg.project) {
+	if resource.IsNotFound(err) || err == nil && !s.reads(c, pg) {
 		return nil, errGone
 	}
 	if err != nil {
@@ -33,11 +33,14 @@ func (s *Service) Place(ctx context.Context, c *resource.Claims, place, filename
 	return s.in(ctx, c, pg, filename)
 }
 
-// readsProject reports whether c reads the discussions and the library of a
-// project, which is the team's and an administrator's, as its pages are.
-func (s *Service) readsProject(c *resource.Claims, projectID string) bool {
+// reads reports whether c reads what pg is and the library its files are in: of a
+// project, which is the team's and an administrator's, or the one of everyone.
+func (s *Service) reads(c *resource.Claims, pg *page) bool {
 	u := &access.User{UserID: c.Sub, Email: c.Email, Roles: c.Roles}
-	return projectID != "" && portalperm.ReadsThreads(s.cfg.Reach.Access().Portal(u), c.IsAdmin) && resource.CanSeeLibrary(*c, resource.ScopeFilter{Scope: resource.ScopeProject, ScopeID: projectID})
+	opens := s.cfg.Reach.Access().Portal(u)
+	scope, id := pg.library()
+	return (pg.general && !opens.External || pg.project != "") && portalperm.ReadsThreads(opens, c.IsAdmin) &&
+		resource.CanSeeLibrary(*c, resource.ScopeFilter{Scope: scope, ScopeID: id})
 }
 
 // errArchived is what an archived item answers an upload with.
@@ -48,22 +51,26 @@ func (s *Service) in(ctx context.Context, c *resource.Claims, pg *page, filename
 	if pg.archived {
 		return nil, errArchived
 	}
+	scope, id := pg.library()
 	folder := pg.folder()
-	name, err := s.freeName(ctx, pg.project, folder, filename)
+	name, err := s.freeName(ctx, pg, filename)
 	if err != nil {
 		return nil, err
 	}
 	by := resource.PersonAddress(*c)
 	return &resource.NewResource{
-		Scope: resource.ScopeProject, ScopeID: pg.project, Path: folder, Filename: name,
+		Scope: scope, ScopeID: id, Path: folder, Filename: name,
 		Description: pg.attachedTo(),
 		Admit:       func(ctx context.Context, res *resource.Resource) error { return s.admit(ctx, pg, by, res) },
-		NextName:    func(ctx context.Context) (string, error) { return s.freeName(ctx, pg.project, folder, filename) },
+		NextName:    func(ctx context.Context) (string, error) { return s.freeName(ctx, pg, filename) },
 	}, nil
 }
 
 // attachedTo describes a file of the discussion where it is kept.
 func (pg *page) attachedTo() string {
+	if pg.general {
+		return "Sent in the channel " + pg.title
+	}
 	if pg.chat {
 		return "Sent in the chat of " + pg.title
 	}
@@ -75,13 +82,14 @@ func (pg *page) attachedTo() string {
 
 // freeName is filename, or the first of its numbered forms the folder does not
 // hold: plan.pdf, plan-2.pdf.
-func (s *Service) freeName(ctx context.Context, projectID, folder, filename string) (string, error) {
+func (s *Service) freeName(ctx context.Context, pg *page, filename string) (string, error) {
+	scope, id := pg.library()
 	ext := path.Ext(filename)
 	stem := strings.TrimSuffix(filename, ext)
 	var taken pq.StringArray
 	if err := s.cfg.DB.QueryRowContext(ctx, `SELECT COALESCE(array_agg(filename), '{}') FROM resources
-		WHERE scope = 'project' AND scope_id = $1 AND path = $2 AND right(filename, length($3)) = $3`,
-		projectID, folder, ext).Scan(&taken); err != nil {
+		WHERE scope = $4 AND (scope_id = $1 OR $1 = '' AND scope_id IS NULL) AND path = $2 AND right(filename, length($3)) = $3`,
+		id, pg.folder(), ext, string(scope)).Scan(&taken); err != nil {
 		return "", fmt.Errorf("reading the names in the folder of a discussion: %w", err)
 	}
 	held := map[string]bool{}
@@ -110,7 +118,7 @@ func (s *Service) admit(ctx context.Context, pg *page, by string, res *resource.
 		}
 	}
 	if _, err := s.cfg.DB.ExecContext(ctx, `INSERT INTO portal_thread_uploads (resource_id, page_id, project_id, uploaded_by)
-		VALUES ($1, NULLIF($2, ''), CASE WHEN $2 = '' THEN $3 END, $4)`,
+		VALUES ($1, NULLIF($2, ''), CASE WHEN $2 = '' THEN NULLIF($3, '') END, $4)`,
 		res.ID, pg.id, pg.project, by); err != nil {
 		return fmt.Errorf("noting a file that waits to be posted: %w", err)
 	}

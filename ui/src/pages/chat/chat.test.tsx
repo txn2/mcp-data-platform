@@ -64,7 +64,6 @@ describe("reading", () => {
     const row = screen.getByRole("link", { name: /Northwind website/ });
     await waitFor(() => expect(row).not.toHaveTextContent("new message"));
     expect(await line()).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "New" })).toContainElement(row);
   });
 
   it("is not read while nobody looks at the tab, and is once somebody does", async () => {
@@ -243,7 +242,7 @@ describe("writing", () => {
     fireEvent.click(screen.getByRole("link", { name: /Marcus Johnson/ }));
     await screen.findByText("Thank you for the numbers yesterday.");
     expect(await box()).toHaveValue("");
-    expect(screen.getByRole("link", { name: /Northwind website/ })).toHaveTextContent("Not sent: half a sent");
+    expect(screen.getByRole("link", { name: /Northwind website/ })).toContainElement(screen.getByRole("img", { name: "Not sent yet" }));
     fireEvent.click(screen.getByRole("link", { name: /Northwind website/ }));
     await waitFor(async () => expect(await box()).toHaveValue("half a sent"));
     const kept = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join();
@@ -267,7 +266,8 @@ describe("a message", () => {
     showChats(WEB);
     await screen.findByText(LAST);
     fireEvent.keyDown(await box(), { key: "ArrowUp" });
-    const field = await screen.findByRole("textbox", { name: "Change the message" });
+    const field: HTMLTextAreaElement = await screen.findByRole("textbox", { name: "Change the message" });
+    expect([field.selectionStart, field.value.length > 0]).toEqual([field.value.length, true]);
     expect(field).toHaveValue("They look great. With these we can finish WEB-26.");
     expect(field).toHaveFocus();
     fireEvent.keyDown(field, { key: "Escape" });
@@ -391,7 +391,7 @@ describe("about a chat", () => {
 
 describe("where nobody can write", () => {
   it.each([
-    ["an archived project", "archived", WEB, LAST, "This project is archived. Its chat can be read, and nobody can write in it."],
+    ["an archived project", "archived", WEB, LAST, "This project is archived. Its channel can be read, and nobody can write in it."],
     ["somebody who left", "", "/chat/cht-olivia", "All my notes are in Resources.", "Olivia Brooks no longer has an account. You can still read this chat."],
   ])("%s has no box, and says so", async (_, state, address, text, why) => {
     serveChats(state);
@@ -429,7 +429,7 @@ it("is one column on a phone: the list, or a chat with the way back to it, where
   await press("Send");
   await waitFor(() => expect(sentTo(sent, "POST", "/messages")).toHaveLength(1));
   await menu(MENU, "Reply in a thread").catch(() => undefined);
-  await press("Back to all chats");
+  await press("Back to all channels");
   expect(await screen.findByRole("navigation", { name: "Chats" })).toBeInTheDocument();
   vi.stubGlobal("innerWidth", 1024);
 });

@@ -138,7 +138,7 @@ func (t *Tool) readFile(ctx context.Context, in Input) (any, error) {
 		return nil, err
 	}
 	if c.Kind != chat.KindDirect {
-		return nil, say("a file of a project's chat is in the project's Resources: open it with fetch or manage_resource, by the reference that stands beside it in the message")
+		return nil, say("a file of General or of a project's chat is in Resources: open it with fetch or manage_resource, by the reference that stands beside it in the message")
 	}
 	caller, _ := mcpcontext.GetCaller(ctx)
 	got, err := portalcall.Serve(ctx, t.Portal.Handler, caller, portalcall.Request{Method: http.MethodGet, Path: at(c.ID, "files", in.File), Most: chat.MaxFileBytes})

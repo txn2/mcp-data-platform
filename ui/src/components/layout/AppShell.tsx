@@ -151,7 +151,7 @@ export function AppShell() {
       )}
     >
       <a href="#page" className="absolute -top-16 left-2 z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:top-1.5 max-md:hidden" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
-      <TopBar bare={bare} search={phone ? undefined : <FindBox field={field} onGo={go} />} help={about} onGo={go} onSignOut={signOut} />
+      <TopBar bare={bare} {...(phone ? { onSearch: () => setFinding(true) } : { search: <FindBox field={field} onGo={go} /> })} help={about} onGo={go} onSignOut={signOut} />
       {!phone && <Rail sections={sections} at={currentPath} badges={badges} isAdmin={isAdmin} open={panel.over} onOpen={panel.toggle} onGo={go} chosen={bar.paths} bare={bare} onBare={setBare} adminList={panel.without} />}
       {panel.docked && <DockedPanel title={panelTitle("here", section)} onHide={panel.hide}>{drawn("here")}</DockedPanel>}
       <div ref={main} id="page" tabIndex={-1} className="flex min-h-0 min-w-0 flex-col overflow-hidden outline-none">
@@ -161,7 +161,7 @@ export function AppShell() {
         <UnverifiedNotice />
         <Page currentPath={currentPath} route={route} redirecting={redirecting} navigate={toPage} goBack={goBack} beside={besideOf(panel, panelOf(section))} about={about} />
       </div>
-      {phone && <PhoneBar sections={sections} at={currentPath} badges={badges} open={panel.over} onOpen={panel.toggle} onGo={go} onSearch={() => setFinding(true)} />}
+      {phone && <PhoneBar sections={sections} at={currentPath} badges={badges} open={panel.over} onOpen={panel.toggle} onGo={go} />}
       <FloatingPanel title={panel.over && panelTitle(panel.over, section)} wide={panel.over === "all"} bare={bare} onClose={close} onBack={from ? () => panel.step(from, null) : undefined}>
         {panel.over && drawn(panel.over)}
       </FloatingPanel>

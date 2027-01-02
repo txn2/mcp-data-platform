@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/txn2/mcp-data-platform/internal/attribute"
+	"github.com/txn2/mcp-data-platform/internal/libscope"
 	"github.com/txn2/mcp-data-platform/internal/nojit"
 	"github.com/txn2/mcp-data-platform/pkg/notification"
 	"github.com/txn2/mcp-data-platform/pkg/portal/knowledgepage"
@@ -142,12 +143,13 @@ func reachedAssigned(ctx context.Context, table string) sq.Sqlizer {
 	return sq.Expr(strings.ReplaceAll(assignedSQL, "{table}", table), notification.KindAssigned, pq.Array(in.Projects))
 }
 
-// chatsSQL finds whether a row is of a chat that the caller opens: of a project's,
-// which has the project's id, and of one between people that its recipient is in
+// chatsSQL finds whether a row is of a chat that the caller opens: of General where the
+// portal shows them chats, of a project's, which has the project's id, and of one between people that its recipient is in
 // now.
 const chatsSQL = `(COALESCE({table}.payload->>'kind', '') <> ?
 	OR CASE WHEN LEFT({table}.payload->>'item_id', 4) = 'cht_'
 		THEN {table}.recipient = ? AND {table}.payload->>'item_id' IN (SELECT m.chat_id FROM chat_people m JOIN users u ON u.person_id = m.person_id WHERE u.email = {table}.recipient)
+		WHEN {table}.payload->>'item_id' = '` + libscope.GeneralID + `' THEN ?::BOOLEAN
 		ELSE ? OR {table}.payload->>'item_id' = ANY(?) END)`
 
 // reachedChats leaves out the rows about a chat the caller does not open now (#3602,
@@ -155,7 +157,7 @@ const chatsSQL = `(COALESCE({table}.payload->>'kind', '') <> ?
 // signed in themselves: to no key, to no tool and to no administrator.
 func reachedChats(ctx context.Context, table string) sq.Sqlizer {
 	in := knowledgepage.Projects(ctx)
-	return sq.Expr(strings.ReplaceAll(chatsSQL, "{table}", table), notification.KindChat, in.Person, in.All, pq.Array(in.Projects))
+	return sq.Expr(strings.ReplaceAll(chatsSQL, "{table}", table), notification.KindChat, in.Person, in.Chats, in.All, pq.Array(in.Projects))
 }
 
 // reachedThreads leaves out the rows about what was said on a knowledge page

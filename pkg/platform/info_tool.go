@@ -59,9 +59,8 @@ type Info struct {
 	// are. Both are absent when there are none.
 	WaitingOnYou      []notices.WaitingNotice `json:"waiting_on_you,omitempty"`
 	WaitingOnYouTotal int                     `json:"waiting_on_you_total,omitempty"`
-	// ChatsWithNew is in how many chats of the caller there is something they have
-	// not read (#3605). What it says is read with manage_chat.
-	ChatsWithNew  int               `json:"chats_with_new_messages,omitempty"`
+	// What is new in the chats of the caller (#3605, #3611), without what was written.
+	notices.ChatNews
 	Features      Features          `json:"features"`
 	ConfigVersion ConfigVersionInfo `json:"config_version"`
 	// Limits is the ceilings this deployment puts on what the caller's tools
@@ -273,8 +272,9 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 	digest := p.portalStore.Notices().Build(ctx, middleware.GetPlatformContext(ctx))
 	feedbackCount, shareCount, automationCount := digest.Counts()
 	waiting, waitingTotal := digest.Waiting()
+	chats := digest.Chats()
 	notes = append(notes, instructions.NoticesNote(accessibleTools, feedbackCount, shareCount, automationCount),
-		instructions.WaitingNote(waitingTotal), instructions.ChatsNote(accessibleTools, digest.Chats()), instructions.CallerNote(ctx, caller))
+		instructions.WaitingNote(waitingTotal), instructions.ChatsNote(accessibleTools, chats.ChatsWithNew, len(chats.WroteToYou)), instructions.CallerNote(ctx, caller))
 	agentInstructions := instructions.ComposeForCaller(
 		p.config.ServerAgentInstructions(ctx),
 		registeredTools,
@@ -313,7 +313,7 @@ func (p *Platform) handleInfo(ctx context.Context, req *mcp.CallToolRequest) (*m
 		BackgroundExports:       digest.Exports(),
 		WaitingOnYou:            waiting,
 		WaitingOnYouTotal:       waitingTotal,
-		ChatsWithNew:            digest.Chats(),
+		ChatNews:                chats,
 		Features:                p.buildFeatures(ctx, accessibleTools),
 		Limits:                  p.buildLimits(accessibleTools),
 		ConfigVersion: ConfigVersionInfo{

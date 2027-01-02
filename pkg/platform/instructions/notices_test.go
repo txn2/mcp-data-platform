@@ -157,16 +157,20 @@ func TestConnectionKindsNote(t *testing.T) {
 
 func TestChatsNoteSaysHowManyAndNotWhat(t *testing.T) {
 	for name, got := range map[string]string{
-		"nothing new":               ChatsNote([]string{"manage_chat"}, 0),
-		"a caller without the tool": ChatsNote([]string{"search"}, 3),
+		"nothing new":               ChatsNote([]string{"manage_chat"}, 0, 0),
+		"a caller without the tool": ChatsNote([]string{"search"}, 3, 2),
 	} {
 		if got != "" {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
 	for n, want := range map[int]string{1: "in 1 chat (", 2: "in 2 chats ("} {
-		if got := ChatsNote([]string{"manage_chat"}, n); !strings.Contains(got, want) || !strings.Contains(got, "chats_with_new_messages") {
+		if got := ChatsNote([]string{"manage_chat"}, n, 0); !strings.Contains(got, want) || !strings.Contains(got, "chats_with_new_messages") {
 			t.Errorf("%d new: %q", n, got)
 		}
+	}
+	// Somebody who wrote to the person is told of at once, whatever they ask.
+	if got := ChatsNote([]string{"manage_chat"}, 2, 1); !strings.Contains(got, "wrote_to_you") || !strings.Contains(got, "Begin your first answer") {
+		t.Errorf("somebody wrote to them: %q", got)
 	}
 }

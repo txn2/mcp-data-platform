@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { FolderKanban, SquareCheck } from "lucide-react";
 
-import type { AlertLevel, ChatPerson } from "@/api/portal/chatTypes";
+import type { AlertLevel, ChatAbout, ChatPerson } from "@/api/portal/chatTypes";
 import { useAboutChat, useAlertLevel } from "@/api/portal/hooks/chats";
 import { Button } from "@/components/ui/button";
 import { RadioField } from "@/components/ui/choice-field";
 import { openHere } from "@/components/ui/list-name";
 import { Loading, NotLoaded } from "@/components/ui/say";
+import { isChannel } from "@/lib/chat/list";
 import { LEVELS, otherOf } from "@/lib/chat/words";
 import { whyNot } from "@/lib/discussion";
 import { inBase } from "@/lib/inApp";
@@ -24,8 +25,9 @@ const projectAt = (id: string, rest = "") => `/projects/${encodeURIComponent(id)
 export function About({ inProject, onNavigate, onClose }: { /** The chat is shown in its project. */ inProject: boolean; onNavigate: Navigate; onClose: () => void }) {
   const { chat } = useChatPlace();
   const { data, isError, refetch } = useAboutChat(chat.id);
+  const about = `About this ${isChannel(chat) ? "channel" : "chat"}`;
   return (
-    <Side name="About this chat" title="About" onClose={onClose}>
+    <Side name={about} title={isChannel(chat) ? about : "About"} onClose={onClose}>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto p-3.5">
         <Level />
         {chat.kind === "project" && !inProject && (
@@ -33,16 +35,21 @@ export function About({ inProject, onNavigate, onClose }: { /** The chat is show
         )}
         {!data && !isError && <Loading />}
         {!data && isError && <NotLoaded small what="What is in this chat" onRetry={() => void refetch()} />}
-        {data && (
-          <>
-            <People people={data.people} />
-            <Part label="Work items" count={data.work.length} none="None were named here yet."><WorkItems work={data.work} onNavigate={onNavigate} /></Part>
-            <Part label="Files" count={data.files.length} none="No files yet."><ChatFiles files={data.files} pictures={false} /></Part>
-            {data.kept_days !== undefined && <p className="text-muted-foreground">Messages and their files are deleted after {plural(data.kept_days, "day")}.</p>}
-          </>
-        )}
+        {data && <Known about={data} onNavigate={onNavigate} />}
       </div>
     </Side>
+  );
+}
+
+function Known({ about: { people, work, files, kept_days }, onNavigate }: { about: ChatAbout; onNavigate: Navigate }) {
+  const { chat } = useChatPlace();
+  return (
+    <>
+      <People people={people} />
+      {chat.kind !== "general" && <Part label="Work items" count={work.length} none="None were named here yet."><WorkItems work={work} onNavigate={onNavigate} /></Part>}
+      <Part label="Files" count={files.length} none="No files yet."><ChatFiles files={files} pictures={false} /></Part>
+      {kept_days !== undefined && <p className="text-muted-foreground">Messages and their files are deleted after {plural(kept_days, "day")}.</p>}
+    </>
   );
 }
 
@@ -70,7 +77,8 @@ function People({ people }: { people: ChatPerson[] }) {
   const { chat, me } = useChatPlace();
   const project = chat.kind === "project";
   return (
-    <Part label={project ? "On the project’s team" : "In this chat"} count={people.length}>
+    <Part label={project ? "On the project’s team" : chat.kind === "general" ? "In this channel" : "In this chat"} count={people.length}>
+      {chat.kind === "general" && <p className="text-muted-foreground">Everyone with an account here is in General. Nobody has to be added.</p>}
       <ul>
         {people.map((p) => (
           <li key={p.email} className="flex min-h-9.5 items-center gap-2.5">

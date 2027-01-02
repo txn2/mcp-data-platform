@@ -96,7 +96,10 @@ func TestMigrationsAgainstRealPostgres_ProjectTopics(t *testing.T) {
 	exec(`INSERT INTO project_topic_news (project_id, email, news) VALUES ('prj_1', 'ann@example.com', 'mine')`)
 	exec(`INSERT INTO portal_thread_uploads (resource_id, project_id, uploaded_by) VALUES ('up_topic', 'prj_1', 'ann@example.com')`)
 	exec(`INSERT INTO portal_thread_files (project_id, event_id, resource_id, name) VALUES ('prj_1', 'e_topic', 'file_topic', 'slate.png')`)
-	refused(`INSERT INTO portal_thread_uploads (resource_id, uploaded_by) VALUES ('up_nowhere', 'ann@example.com')`)
+	refused(`INSERT INTO portal_thread_uploads (resource_id, page_id, project_id, uploaded_by) VALUES ('up_both', 'kp_1', 'prj_1', 'ann@example.com')`)
+	// One of neither waits to be sent in General (#3768), which the way back takes along.
+	exec(`INSERT INTO portal_thread_uploads (resource_id, uploaded_by) VALUES ('up_general', 'ann@example.com')`)
+	exec(`INSERT INTO chat_messages (id, chat_id, seq, change, author, body, client_key) VALUES ('m_general', 'general', 1, 1, 'ann@example.com', 'Hello', 'k')`)
 
 	const kept = `asset_before,asset_beside,general_before,general_beside,page_before,page_beside`
 	before()

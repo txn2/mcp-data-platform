@@ -13,6 +13,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/txn2/mcp-data-platform/internal/chat/asker"
 	"github.com/txn2/mcp-data-platform/internal/logsan"
 	"github.com/txn2/mcp-data-platform/pkg/portal/mention"
 )
@@ -230,7 +231,7 @@ const (
 	pausedSQL = `SELECT COUNT(*) >= $2 FROM (
 		SELECT 1 FROM chat_messages
 		 WHERE chat_id = $1 AND seq > COALESCE((SELECT MAX(seq) FROM chat_messages WHERE chat_id = $1 AND (sent_with = '' OR goes_on)), 0)
-		   AND sent_with <> '` + aProgram + `' LIMIT $2) a`
+		   AND sent_with <> '` + asker.AProgram + `' LIMIT $2) a`
 )
 
 // held is a chat that one writer at a time changes, in their transaction.
@@ -299,7 +300,7 @@ func (s *Service) commit(ctx context.Context, m *sending) (id string, err error)
 
 // paused refuses an assistant where only assistants wrote for a while.
 func (h *held) paused(ctx context.Context, c Caller) error {
-	if !c.assistant() || c.goesOn {
+	if !c.Assistant() || c.GoesOn {
 		return nil
 	}
 	var paused bool
@@ -313,7 +314,7 @@ func (h *held) paused(ctx context.Context, c Caller) error {
 }
 
 func (h *held) insert(ctx context.Context, m *sending) error {
-	if err := h.exec(ctx, insertSQL, m.id, h.chat, h.seq, h.change, m.d.ReplyTo, m.c.Email, m.c.with, m.c.goesOn, m.body, m.d.Key); err != nil {
+	if err := h.exec(ctx, insertSQL, m.id, h.chat, h.seq, h.change, m.d.ReplyTo, m.c.Email, m.c.With, m.c.GoesOn, m.body, m.d.Key); err != nil {
 		return err
 	}
 	if m.d.ReplyTo != "" {
@@ -406,7 +407,7 @@ func (s *Service) Edit(ctx context.Context, c Caller, chat, id, text string) (*M
 			return err
 		}
 		h.change++
-		if err := h.exec(ctx, editSQL, chat, id, body, h.change, c.with); err != nil {
+		if err := h.exec(ctx, editSQL, chat, id, body, h.change, c.With); err != nil {
 			return err
 		}
 		return h.rename(ctx, w, named, notices)

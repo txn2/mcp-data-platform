@@ -27,17 +27,17 @@ describe("what waits in a section that is not in the bar (#3641)", () => {
 
 describe("the bar on a phone", () => {
   const phone = (sections = portalNavItems) =>
-    render(<PhoneBar sections={sections} at="/work" badges={{ ...badges, "/work": { count: 3, label: "3 work items overdue or due today" } }} open={null} onOpen={vi.fn()} onGo={vi.fn()} onSearch={vi.fn()} />);
+    render(<PhoneBar sections={sections} at="/work" badges={{ ...badges, "/work": { count: 3, label: "3 work items overdue or due today" } }} open={null} onOpen={vi.fn()} onGo={vi.fn()} />);
   const names = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent!.replace(/^\d+/, ""));
 
-  it("has Chat and Work beside the Inbox, with their numbers (#3709, #3602)", () => {
+  it("has four buttons, and on More the numbers of what is behind it (#3768)", () => {
     phone();
-    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Inbox", "Chat", "Work", "Projects", "Search", "More"]);
-    expect(screen.getByRole("button", { name: /^Work ?, 3 work items overdue or due today$/ })).toHaveAttribute("aria-current", "page");
+    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Chat", "Assets", "More"]);
+    expect(screen.getByRole("button", { name: /^More ?, 2 items need your attention, 4 insights to review, 3 work items overdue or due today$/ })).toHaveTextContent("9");
   });
 
-  it("has Assets for a person from outside, who has no Work and no Chat", () => {
+  it("has no Chat for a person from outside", () => {
     phone(portalNavItems.filter((s) => !["/work", "/chat", "/projects"].includes(s.path)));
-    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Inbox", "Assets", "Search", "More"]);
+    expect(names().map((n) => n.split(/[ ,]/)[0])).toEqual(["Home", "Assets", "More"]);
   });
 });

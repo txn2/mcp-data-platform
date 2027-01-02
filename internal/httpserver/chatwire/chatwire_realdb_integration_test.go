@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/chat"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/peoplewire"
 	"github.com/txn2/mcp-data-platform/internal/httpserver/projectpagewire"
 	"github.com/txn2/mcp-data-platform/internal/libscope"
@@ -29,6 +30,7 @@ import (
 	"github.com/txn2/mcp-data-platform/internal/platform/resourcetrash"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
 	"github.com/txn2/mcp-data-platform/internal/portal/discussion"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/portal/threadreach"
 	"github.com/txn2/mcp-data-platform/internal/testdb"
 	"github.com/txn2/mcp-data-platform/pkg/knowledge"
@@ -134,7 +136,7 @@ func mount(t *testing.T) mounted {
 	}
 	on := func(u *access.User) bool { return u != nil && slices.Contains([]string{priya, sam}, u.Email) }
 	knowledgepage.SetProjectScope(func(ctx context.Context) knowledgepage.ProjectAccess {
-		in := knowledgepage.ProjectAccess{Projects: []string{}, Person: access.InPerson(ctx)}
+		in := knowledgepage.ProjectAccess{Projects: []string{}, Person: access.InPerson(ctx), Chats: portalperm.ShowsChats(ctx)}
 		if on(access.GetUser(ctx)) {
 			in.Projects = []string{"p1"}
 		}
@@ -167,7 +169,7 @@ func mount(t *testing.T) mounted {
 	wrap := func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if who := r.Header.Get("X-Who"); who != "" {
-				r = r.WithContext(as(r.Context(), who))
+				r = r.WithContext(portalperm.WithAccess(as(r.Context(), who), areasOf(p)([]string{rolesOf[who]})))
 			}
 			h.ServeHTTP(w, r)
 		})
@@ -341,9 +343,64 @@ func TestAnOpenChat_RealDB(t *testing.T) {
 		assert.Equal(t, in, strings.Contains(string(people), who), "%s: %s", who, people)
 	}
 	chats, _ := m.ask(sam, http.StatusOK, http.MethodGet, "", nil, "")["chats"].([]any)
-	require.Len(t, chats, 1)
-	assert.Equal(t, "p1", chats[0].(map[string]any)["id"])
-	assert.Empty(t, m.ask(olga, http.StatusOK, http.MethodGet, "", nil, "")["chats"])
+	require.Len(t, chats, 2)
+	assert.Equal(t, []any{"p1", "general"}, []any{chats[0].(map[string]any)["id"], chats[1].(map[string]any)["id"]})
+	chats, _ = m.ask(olga, http.StatusOK, http.MethodGet, "", nil, "")["chats"].([]any)
+	require.Len(t, chats, 1, "somebody on no team")
+	assert.Equal(t, "general", chats[0].(map[string]any)["id"])
+}
+
+// General takes whom the portal shows chats, and a file sent in it is in the folder of
+// General in the Global library, where nobody of them may write by themselves.
+func TestGeneral_RealDB(t *testing.T) {
+	m := mount(t)
+	shown := func(who string) context.Context {
+		return portalperm.WithAccess(as(t.Context(), who), areasOf(m.p)([]string{rolesOf[who]}))
+	}
+	for who, want := range map[string]bool{sam: true, olga: true, quiet: false, client: false} {
+		hears, err := m.chats.MayHear(shown(who), chat.GeneralID)
+		require.NoError(t, err)
+		assert.Equal(t, want, hears, "hears: %s", who)
+		tell, err := m.chats.mayTell(t.Context(), notification.Notification{Recipient: who, Payload: notification.Payload{Kind: notification.KindChat, ItemID: chat.GeneralID}})
+		require.NoError(t, err)
+		assert.Equal(t, want, tell, "is told: %s", who)
+	}
+	post := func(who, body string) map[string]any {
+		t.Helper()
+		return m.ask(who, http.StatusCreated, http.MethodPost, "/general/messages", strings.NewReader(body), "application/json")
+	}
+	said := post(olga, `{"text":"The harbor fair is on Friday, @sam(example.com) @client(example.org) @quiet(example.com)","key":"g1"}`)
+	var told string
+	require.NoError(t, m.p.DB().QueryRowContext(t.Context(), `SELECT string_agg(recipient, ',') FROM notifications WHERE payload->>'item_id' = 'general'`).Scan(&told))
+	assert.Equal(t, sam, told, "somebody of an external persona, or without chats, is told nothing")
+
+	people, _ := json.Marshal(m.ask(sam, http.StatusOK, http.MethodGet, "/general/about", nil, "")["people"])
+	for who, in := range map[string]bool{priya: true, olga: true, client: false} {
+		assert.Equal(t, in, strings.Contains(string(people), who), who)
+	}
+
+	body, kind := form(t, "file", "plan.txt", "the plan")
+	id, _ := m.ask(olga, http.StatusCreated, http.MethodPost, "/general/files", body, kind)["id"].(string)
+	m.ask(sam, http.StatusNotFound, http.MethodDelete, "/general/files/"+id, nil, "")
+	m.ask(olga, http.StatusNotFound, http.MethodDelete, "/p1/files/"+id, nil, "")
+	files, _ := post(olga, `{"text":"","files":["`+id+`"],"key":"g2"}`)["files"].([]any)
+	require.Len(t, files, 1)
+	var where string
+	require.NoError(t, m.p.DB().QueryRowContext(t.Context(), `SELECT scope || ':' || COALESCE(scope_id, '') || ':' || path FROM resources WHERE id = $1`, id).Scan(&where))
+	assert.Equal(t, "global::chat", where)
+	body, kind = form(t, "file", "plan.txt", "another plan")
+	second := m.ask(sam, http.StatusCreated, http.MethodPost, "/general/files", body, kind)
+	assert.NotEqual(t, "plan.txt", second["name"], "two files of one name are both kept")
+	draft, _ := second["id"].(string)
+	m.ask(sam, http.StatusNoContent, http.MethodDelete, "/general/files/"+draft, nil, "")
+
+	of := &projects{reg: m.p.PersonaRegistry(), portal: areasOf(m.p), admin: func([]string) bool { return false }}
+	hits, err := finds(m.chats.svc.Load(), of, "https://p.example.com/")(as(t.Context(), sam), knowledge.Query{Intent: "harbor fair", Limit: 5, Caller: knowledge.Caller{Email: sam, Roles: []string{"web"}}})
+	require.NoError(t, err)
+	require.Len(t, hits, 1)
+	key, _ := said["id"].(string)
+	assert.Equal(t, "https://p.example.com/portal/chat/general#message-"+key, hits[0].PortalURL)
+	assert.Contains(t, hits[0].Text, "Message in the channel General")
 }
 
 // The files of a deleted message are erased with its text when the time of the Trash

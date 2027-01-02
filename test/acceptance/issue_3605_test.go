@@ -68,10 +68,10 @@ func TestIssue3605_OneRequestOneItemOneAnswer(t *testing.T) {
 	ask3605(marcus, "send", map[string]any{"people": dana.email, "text": "When do you get to the export fix?"})
 
 	// What the assistant learns at the start of a session, and then finds.
-	if info := connectAs(t, dana.key).info; info["chats_with_new_messages"] != float64(1) || strings.Contains(text2892(info), "export fix") {
-		t.Errorf("platform_info says %v chats have something new", info["chats_with_new_messages"])
+	if senders, info := wrote3768(t, dana); len(senders) != 1 || senders[0]["email"] != marcus.email || !strings.Contains(info, "chats_with_new_messages") || strings.Contains(info, "export fix") {
+		t.Errorf("platform_info says that these wrote: %v", senders)
 	}
-	chats := asList(ask3605(dana, "list", map[string]any{"new": true})["chats"])
+	chats := direct3768(dana, map[string]any{"new": true})
 	if len(chats) != 1 || chats[0]["new"] != float64(1) || asString(asList(chats[0]["people"])[0]["email"]) != marcus.email {
 		t.Fatalf("the chats with something new are %v", chats)
 	}
@@ -94,8 +94,14 @@ func TestIssue3605_OneRequestOneItemOneAnswer(t *testing.T) {
 	if len(got) != 2 || !strings.Contains(asString(got[1]["text"]), ref) || asString(asMap(got[1]["from"])["email"]) != dana.email || got[1]["sent_with"] == "" {
 		t.Errorf("the other person reads %v", got)
 	}
-	if n := len(asList(ask3605(dana, "list", nil)["chats"])); n != 1 {
-		t.Errorf("one request wrote in %d chats", n)
+	wrote := 0
+	for _, c := range told3768(dana.c, nil) {
+		if asMap(c["last"])["mine"] == true {
+			wrote++
+		}
+	}
+	if wrote != 1 {
+		t.Errorf("one request wrote in %d chats", wrote)
 	}
 	work := dana.c.call("manage_project", map[string]any{"command": "work_list", "project": project})
 	if n := strings.Count(text2892(work), `"Fix the export"`); n != 1 {
@@ -231,11 +237,11 @@ func TestIssue3605_EveryCommand(t *testing.T) {
 		t.Errorf("before them stand %v", got)
 	}
 	ask3605(dana, "mark_read", map[string]any{"chat": chat, "seq": 1})
-	if got := asList(ask3605(dana, "list", map[string]any{"new": false})["chats"]); len(got) != 1 || got[0]["new"] == float64(0) {
+	if got := direct3768(dana, map[string]any{"new": false}); len(got) != 1 || got[0]["new"] == float64(0) {
 		t.Errorf("read up to the first, the list says %v", got)
 	}
 	ask3605(dana, "mark_read", map[string]any{"chat": chat})
-	if got := asList(ask3605(dana, "list", map[string]any{"new": true})["chats"]); len(got) != 0 {
+	if got := direct3768(dana, map[string]any{"new": true}); len(got) != 0 {
 		t.Errorf("read to the end, these have something new: %v", got)
 	}
 	if got := ask3605(dana, "delete", map[string]any{"chat": chat, "message": message}); got["deleted"] != message {
@@ -281,7 +287,7 @@ func TestIssue3605_TwoOfOneName(t *testing.T) {
 		t.Errorf("a name of two people is refused with %q", why)
 	}
 	for _, p := range []person3603{dana, one, two} {
-		if got := asList(ask3605(p, "list", nil)["chats"]); len(got) != 0 {
+		if got := direct3768(p, nil); len(got) != 0 {
 			t.Errorf("%s has %v", p.email, got)
 		}
 	}

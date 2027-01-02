@@ -105,7 +105,7 @@ func (c *Chats) Mount(mux *http.ServeMux, p *platform.Platform, d Deps) {
 	p.AddSweeps(retention.Chats(retention.Days(cfg.Portal.DeletedRetentionDays, retention.DefaultDeletedRetentionDays), cfg.Portal.ChatRetentionDays, sweeper(p, d.Discussion).Run)...)
 }
 
-// finds answers a search with the messages of the project chats its caller opens:
+// finds answers a search with the messages of General and the project chats its caller opens:
 // nothing for an automation, and for whom the portal does not show chats.
 func finds(chats *chat.Service, of *projects, base string) knowledge.TopicSearch {
 	return func(ctx context.Context, q knowledge.Query) ([]knowledge.Hit, error) {
@@ -129,8 +129,12 @@ func finds(chats *chat.Service, of *projects, base string) knowledge.TopicSearch
 
 // messageHit is a message as search answers it at rank, 0 the first.
 func messageHit(f chat.Found, rank int, base string) knowledge.Hit {
+	in := "the chat of the project " + f.Chat.Name
+	if f.Chat.Kind == chat.KindGeneral {
+		in = "the channel " + f.Chat.Name
+	}
 	h := knowledge.Hit{
-		Text:   f.Excerpt + "\nMessage in the chat of the project " + f.Chat.Project.Name + "; read it with manage_chat command=read chat=" + f.Chat.ID + " message=" + f.Message.ID,
+		Text:   f.Excerpt + "\nMessage in " + in + "; read it with manage_chat command=read chat=" + f.Chat.ID + " message=" + f.Message.ID,
 		Source: knowledge.SourceFeedback, Ref: f.Message.ID, Score: 1 / float64(rank+1), Match: knowledge.MatchText, Names: []string{f.Excerpt},
 		CapturedBy: f.Message.By.Email,
 	}

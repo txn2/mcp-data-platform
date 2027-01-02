@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Hash } from "lucide-react";
 
 import type { Chat } from "@/api/portal/chatTypes";
 import type { useTalk } from "@/api/portal/hooks/chatTalk";
 import { Button } from "@/components/ui/button";
 import { Loading, NotLoaded } from "@/components/ui/say";
+import { isChannel } from "@/lib/chat/list";
 import { rowsOf, type Row } from "@/lib/chat/rows";
 import { keyOf, type Shown } from "@/lib/chat/shown";
 import { plainText, sayWhoReads } from "@/lib/chat/words";
@@ -73,6 +74,15 @@ export function Rule({ isNew = false, children }: { isNew?: boolean; children: R
 
 /** Above the first message: whose chat it is, and who can read it. */
 function Top({ chat, none }: { chat: Chat; none: boolean }) {
+  if (isChannel(chat)) {
+    return (
+      <div className="grid justify-items-start gap-1.5 px-3 pt-4 pb-2.5 md:px-4">
+        <span aria-hidden className="mb-1.5 inline-flex size-12 items-center justify-center rounded-lg bg-selected text-link"><Hash className="size-6.5" /></span>
+        <b className="text-xl font-semibold wrap-anywhere">This is <bdi>{chat.name}</bdi></b>
+        <span className="text-muted-foreground wrap-anywhere">{sayWhoReads(chat)}</span>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-3 px-3 pt-4 pb-2 md:px-4">
       <ChatPicture chat={chat} />

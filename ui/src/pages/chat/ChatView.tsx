@@ -41,7 +41,7 @@ export function ChatView({ id, ...props }: ChatViewProps) {
   if (statusOf(error) === 404) {
     return (
       <Alone>
-        <Say icon={MessageSquareOff} title="Chat not found" actions={!props.inProject && <Button type="button" variant="outline" onClick={() => props.onNavigate(CHAT)}>All chats</Button>}>
+        <Say icon={MessageSquareOff} title="Chat not found" actions={!props.inProject && <Button type="button" variant="outline" onClick={() => props.onNavigate(CHAT)}>All channels</Button>}>
           It does not exist, or you are not in it.
         </Say>
       </Alone>
@@ -52,7 +52,7 @@ export function ChatView({ id, ...props }: ChatViewProps) {
   return <Open chat={data} {...props} />;
 }
 
-const Alone = ({ children }: { children: ReactNode }) => <div className="col-span-full min-w-0 overflow-y-auto p-4 md:p-6">{children}</div>;
+const Alone = ({ children }: { children: ReactNode }) => <div className="min-w-0 overflow-y-auto p-4 md:p-6">{children}</div>;
 
 /** Where there is no room for both, what is open beside the chat takes its place. */
 const GIVES_WAY = "max-md:hidden @max-[816px]/chat:hidden";

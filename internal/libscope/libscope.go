@@ -36,6 +36,20 @@ func InDiscussions(path string) bool {
 	return path == Discussions || strings.HasPrefix(path, Discussions+"/")
 }
 
+// GeneralID is the id of General, the chat that everyone is in (#3611).
+const GeneralID = "general"
+
+// GeneralChat is the folder of the Global library that holds the files sent in
+// General.
+const GeneralChat = "chat"
+
+// InConversation reports whether a folder of a library holds files that people
+// attached to what they said: to the discussions of a project, or in General. They may
+// add one there whatever they may write elsewhere in the library.
+func InConversation(scope, path string) bool {
+	return scope == Project && InDiscussions(path) || scope == Global && path == GeneralChat
+}
+
 // JSON is All as a JSON array, for a tool schema written as text.
 const JSON = `["` + User + `", "` + Persona + `", "` + Project + `", "` + Global + `"]`
 

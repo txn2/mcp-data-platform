@@ -22,10 +22,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/txn2/mcp-data-platform/internal/chat/asker"
 	"github.com/txn2/mcp-data-platform/internal/chat/chatsweep"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyprefs"
 	"github.com/txn2/mcp-data-platform/internal/notification/notifyqueue"
 	"github.com/txn2/mcp-data-platform/internal/portal/access"
+	"github.com/txn2/mcp-data-platform/internal/portal/portalperm"
 	"github.com/txn2/mcp-data-platform/internal/project"
 	"github.com/txn2/mcp-data-platform/internal/project/roster"
 	"github.com/txn2/mcp-data-platform/internal/selfcall"
@@ -144,9 +146,9 @@ func newWorld(t *testing.T) *world {
 	knowledgepage.SetProjectScope(func(ctx context.Context) knowledgepage.ProjectAccess {
 		u := access.GetUser(ctx)
 		if u != nil && u.Email == root {
-			return knowledgepage.ProjectAccess{All: true}
+			return knowledgepage.ProjectAccess{All: true, Chats: portalperm.ShowsChats(ctx)}
 		}
-		in := knowledgepage.ProjectAccess{Projects: []string{}}
+		in := knowledgepage.ProjectAccess{Projects: []string{}, Chats: portalperm.ShowsChats(ctx)}
 		if u != nil {
 			in.Projects, _ = w.On(ctx, strings.ToLower(u.Email))
 			if strings.EqualFold(u.Email, dana) {
@@ -199,6 +201,9 @@ func (w *world) people(ctx context.Context) ([]roster.Person, error) {
 }
 
 func (w *world) Opens(ctx context.Context, email, projectID string) (bool, error) {
+	if projectID == GeneralID {
+		return !w.out[email], nil
+	}
 	on, _ := w.On(ctx, email)
 	return email == root || slices.Contains(on, projectID), nil
 }
@@ -241,12 +246,12 @@ func (w *world) signedIn(u *access.User) *http.Request {
 }
 
 // assistant is a request that manage_chat makes for somebody.
-func (w *world) assistant(email string, v Via) *http.Request {
+func (w *world) assistant(email string, v asker.Via) *http.Request {
 	if v.AuthType == "" {
 		v.AuthType = middleware.AuthTypeOAuth
 	}
 	r := w.signedIn(&access.User{UserID: "id-" + email, Email: email, AuthType: v.AuthType})
-	return r.WithContext(WithVia(selfcall.With(r.Context(), mcpcontext.Caller{UserID: "id-" + email, Email: email, AuthType: v.AuthType}), v))
+	return r.WithContext(asker.WithVia(selfcall.With(r.Context(), mcpcontext.Caller{UserID: "id-" + email, Email: email, AuthType: v.AuthType}), v))
 }
 
 func (w *world) caller(r *http.Request) Caller {
@@ -289,11 +294,25 @@ func (w *world) page(who, chat string, at Place) *Page {
 	return p
 }
 
+// list is the chats of somebody but General, which everyone has.
 func (w *world) list(who string) []Chat {
+	w.t.Helper()
+	return slices.DeleteFunc(w.all(who), func(c Chat) bool { return c.ID == GeneralID })
+}
+
+func (w *world) all(who string) []Chat {
 	w.t.Helper()
 	l, err := w.svc.List(w.t.Context(), w.caller(w.as(who)))
 	require.NoError(w.t, err)
 	return l
+}
+
+func ids(of []Chat) []string {
+	out := []string{}
+	for _, c := range of {
+		out = append(out, c.ID)
+	}
+	return out
 }
 
 func texts(of []Message) []string {
@@ -326,7 +345,7 @@ func upload(r *http.Request, name string, content []byte) *http.Request {
 // answered as if there were none, in every call.
 func TestAProjectsChatIsOfWhoOpensTheProject_RealDB(t *testing.T) {
 	w := newWorld(t)
-	assert.Empty(t, w.list(kim), "nobody wrote yet")
+	assert.Equal(t, []string{"p1"}, ids(w.list(kim)), "also before anybody wrote")
 	one, err := w.svc.One(t.Context(), w.caller(w.as(kim)), "p1")
 	require.NoError(t, err)
 	assert.Equal(t, []any{"Website", KindProject, 2, LevelMe, Can{Write: true}}, []any{one.Name, one.Kind, one.PeopleCount, one.Level, one.Can})
@@ -355,7 +374,11 @@ func TestAProjectsChatIsOfWhoOpensTheProject_RealDB(t *testing.T) {
 	w.run(`UPDATE projects SET status = 'archived' WHERE id = 'p1'`)
 	_, _, err = w.svc.Send(w.as(dana), w.caller(w.as(dana)), "p1", Draft{Text: "x", Key: "a"})
 	assert.Equal(t, http.StatusConflict, statusOf(t, err))
-	assert.Equal(t, "archived", w.list(dana)[0].WhyNot)
+	assert.Empty(t, w.list(dana), "an archived project has no channel")
+	one, err = w.svc.One(t.Context(), w.caller(w.as(dana)), "p1")
+	require.NoError(t, err)
+	assert.Equal(t, "archived", one.WhyNot)
+	assert.Len(t, w.page(dana, "p1", Place{}).Messages, 2, "what was said is read in the project")
 }
 
 // everything is the error of each call on a chat.
@@ -390,11 +413,11 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 	id := w.start(dana, kim, "  KIM@example.com")
 	assert.Equal(t, id, w.start(kim, dana), "the same people have one chat")
 	assert.NotEqual(t, id, w.start(dana, kim, sam))
-	assert.Empty(t, w.list(kim), "nobody is told of a chat in which nobody wrote")
+	assert.Equal(t, []string{"p1"}, ids(w.list(kim)), "nobody is told of a chat in which nobody wrote")
 	m := w.say(dana, id, "the secret plan")
 
 	got := w.list(kim)
-	require.Len(t, got, 1)
+	require.Equal(t, []string{id, "p1"}, ids(got))
 	assert.Equal(t, []any{"Dana", KindDirect, 2, LevelAll, "the secret plan"}, []any{got[0].Name, got[0].Kind, got[0].PeopleCount, got[0].Level, got[0].Last.Text})
 	assert.Equal(t, []Person{{Email: dana, Name: "Dana"}}, got[0].People)
 
@@ -416,7 +439,7 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 		"a key of who had their address before":            bearer(middleware.AuthTypeAPIKey, keyID("older")),
 		"a key of the configuration":                       bearer(middleware.AuthTypeAPIKey, ""),
 		"a way in nobody thought of":                       bearer("new", ""),
-		"their assistant, by a key somebody made for them": w.assistant(kim, Via{AuthType: middleware.AuthTypeAPIKey, KeyID: keyID("given")}),
+		"their assistant, by a key somebody made for them": w.assistant(kim, asker.Via{AuthType: middleware.AuthTypeAPIKey, KeyID: keyID("given")}),
 	} {
 		c := w.caller(r)
 		for call, err := range w.everything(c, id, m.ID) {
@@ -424,7 +447,7 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 		}
 		l, err := w.svc.List(t.Context(), c)
 		require.NoError(t, err)
-		assert.Empty(t, l, name)
+		assert.NotContains(t, ids(l), id, name)
 		found, _, err := w.svc.Search(t.Context(), c, "secret", "")
 		require.NoError(t, err)
 		assert.Empty(t, found, name)
@@ -435,8 +458,8 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 	for name, r := range map[string]*http.Request{
 		"by OAuth":                 bearer(middleware.AuthTypeOAuth, ""),
 		"by a key they made":       bearer(middleware.AuthTypeAPIKey, keyID("own")),
-		"their assistant":          w.assistant(kim, Via{}),
-		"their assistant, by that": w.assistant(kim, Via{AuthType: middleware.AuthTypeAPIKey, KeyID: keyID("own")}),
+		"their assistant":          w.assistant(kim, asker.Via{}),
+		"their assistant, by that": w.assistant(kim, asker.Via{AuthType: middleware.AuthTypeAPIKey, KeyID: keyID("own")}),
 	} {
 		_, err := w.svc.Messages(t.Context(), w.caller(r), id, Place{})
 		require.NoError(t, err, name)
@@ -445,7 +468,7 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 	byTool = byTool.WithContext(selfcall.MarkTool(byTool.Context()))
 	_, err := w.svc.CallerOf(byTool.Context())
 	assert.Equal(t, http.StatusForbidden, statusOf(t, err), "no other tool reads a chat")
-	run := w.assistant(kim, Via{AuthType: mcpcontext.AuthTypeScript})
+	run := w.assistant(kim, asker.Via{AuthType: mcpcontext.AuthTypeScript})
 	_, err = w.svc.CallerOf(run.Context())
 	assert.Equal(t, http.StatusForbidden, statusOf(t, err), "nor an automation")
 	_, err = w.svc.CallerOf(t.Context())
@@ -458,7 +481,7 @@ func TestAChatBetweenPeopleIsTheirs_RealDB(t *testing.T) {
 	}
 	w.svc.readAt = time.Time{}
 	got = w.list(dana)
-	require.Len(t, got, 1)
+	require.Equal(t, []string{id, "p1"}, ids(got))
 	assert.Equal(t, []any{"left", true, false}, []any{got[0].WhyNot, got[0].People[0].Left, got[0].Can.Write})
 	_, _, err = w.svc.Send(w.as(dana), w.caller(w.as(dana)), id, Draft{Text: "still there?", Key: "x"})
 	assert.Equal(t, http.StatusConflict, statusOf(t, err))
@@ -475,7 +498,7 @@ func TestSomebodyNewIsInTheChat_RealDB(t *testing.T) {
 	w.svc.people, w.svc.readAt = before, time.Now()
 	w.say(dana, id, "welcome")
 	got := w.list(dana)
-	require.Len(t, got, 1)
+	require.Equal(t, []string{id, "p1"}, ids(got))
 	assert.Equal(t, []any{"Nora", "", true}, []any{got[0].Name, got[0].WhyNot, got[0].Can.Write})
 }
 
@@ -531,5 +554,5 @@ func TestWhoAChatIsStartedWith_RealDB(t *testing.T) {
 	_, _, err := w.svc.Start(t.Context(), c, []string{kim})
 	assert.Equal(t, http.StatusForbidden, statusOf(t, err), "without a key nothing could be encrypted")
 	assert.Contains(t, w.svc.CanDirect(c).Why, "ENCRYPTION_KEY")
-	assert.Zero(t, w.count(`SELECT COUNT(*) FROM chats`))
+	assert.Zero(t, w.count(`SELECT COUNT(*) FROM chats WHERE id <> $1`, GeneralID))
 }

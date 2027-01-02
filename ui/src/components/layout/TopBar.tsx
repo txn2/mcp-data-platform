@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Search } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
 import { AccountMenu } from "./AccountMenu";
 import { useBrand } from "./nav/useBrand";
@@ -41,11 +41,12 @@ function Logo({ bare, onGo }: { bare: boolean; onGo: (path: string) => void }) {
 }
 
 /** The bar on top: Home, search, what this page is for, and the reader's account. */
-export function TopBar({ bare, search, help, onGo, onSignOut }: {
+export function TopBar({ bare, search, onSearch, help, onGo, onSignOut }: {
   /** The bar below has only icons, and is narrower. */
   bare: boolean;
-  /** The search field, when it stands here. On a phone it is in the bar below. */
+  /** The search field, where there is room for it. On a phone a button opens it. */
   search?: React.ReactNode;
+  onSearch?: () => void;
   help?: { open: boolean; onToggle: () => void };
   onGo: (path: string) => void;
   onSignOut: () => void;
@@ -54,6 +55,7 @@ export function TopBar({ bare, search, help, onGo, onSignOut }: {
     <header className="col-span-full flex items-center gap-2 border-b bg-card pr-3 max-md:pr-1.5 max-md:pl-4">
       <Logo bare={bare} onGo={onGo} />
       {search && <div className="relative mx-auto min-w-0 flex-[1_1_200px] md:max-w-130 md:min-w-50">{search}</div>}
+      {onSearch && <IconButton label="Search" aria-haspopup="dialog" onClick={onSearch}><Search /></IconButton>}
       {help && <IconButton label="About this page" aria-expanded={help.open} onClick={help.onToggle}><CircleHelp /></IconButton>}
       <AccountMenu onGo={onGo} onSignOut={onSignOut} />
     </header>

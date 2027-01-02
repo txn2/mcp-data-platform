@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Chat, ChatMessage, ChatPerson } from "@/api/portal/chatTypes";
-import { firstName, plainText, quoteOf, sayDayOf, sayLast, sayNotHere, sayRowTime, sayWhoIsHere, sayWhoReads, sayWhyNot, sayWriting } from "./words";
+import { firstName, plainText, quoteOf, sayDayOf, sayNotHere, sayRowTime, sayWhoIsHere, sayWhoReads, sayWhyNot, sayWriting } from "./words";
 
 const NOW = new Date(2026, 11, 9, 15);
 const SAM: ChatPerson = { email: "sam@example.com", name: "Sam Ortiz" };
@@ -9,7 +9,6 @@ const ZOE: ChatPerson = { email: "zoe@example.com", name: "Zoë Ångström" };
 const NONE: ChatPerson = { email: "x.y@example.com", name: "x.y@example.com" };
 
 const chat = (more: Partial<Chat> = {}): Chat => ({ id: "c", kind: "direct", name: "Sam Ortiz", people: [SAM], people_count: 2, unread: 0, named: false, read_seq: 0, level: "all", can: { write: true, moderate: false }, ...more });
-const last = (more: Partial<Chat["last"]> = {}) => ({ seq: 1, by: SAM, mine: false, text: "See you", at: NOW.toISOString(), files: 0, ...more }) as Chat["last"];
 
 it("says days and times as they are read", () => {
   expect(sayDayOf(new Date(2026, 11, 9, 0, 1), NOW)).toBe("Today");
@@ -43,21 +42,13 @@ describe("names", () => {
   });
 });
 
-it("says the last message with who wrote it, where that is not clear", () => {
-  expect(sayLast(chat())).toBe("No messages yet");
-  expect(sayLast(chat({ last: last() }))).toBe("See you");
-  expect(sayLast(chat({ last: last({ mine: true }) }))).toBe("You: See you");
-  expect(sayLast(chat({ last: last(), people: [SAM, ZOE], people_count: 3 }))).toBe("Sam: See you");
-  expect(sayLast(chat({ kind: "project", people: [], last: last() }))).toBe("Sam: See you");
-  expect(sayLast(chat({ last: last({ text: "", files: 1 }) }))).toBe("A file");
-  expect(sayLast(chat({ last: last({ text: "", files: 3 }) }))).toBe("3 files");
-  expect(sayLast(chat({ last: last({ text: "" }) }))).toBe("Deleted message");
-  expect(sayLast(chat({ last: last({ text: "@zoe(example.com) can you?" }) }), { "zoe@example.com": "Zoë Ångström" })).toBe("@Zoë Ångström can you?");
-});
-
 it("says who is in a chat and whether they are here", () => {
   const wrote = (at: Date) => ({ at: at.toISOString() }) as ChatMessage;
   expect(sayWhoIsHere(chat({ kind: "project", people: [], people_count: 6 }))).toBe("6 people");
+  expect(sayWhoIsHere(chat({ kind: "project", people: [], people_count: 6, project: { id: "p", name: "Website", archived: false, in: ["Stores", "Harbor"] } }))).toBe("Stores / Harbor · 6 people");
+  expect(sayWhoIsHere(chat({ kind: "general", people: [], people_count: 9 }))).toBe("Everyone is in this channel");
+  expect(sayWhoReads(chat({ kind: "general", people: [] }))).toContain("Everyone with an account");
+  expect(sayWhoReads(chat({ kind: "project", name: "Website", people: [] }))).toBe("The channel of the Website project. Everyone on its team can read and write here.");
   expect(sayWhoIsHere(chat({ people: [SAM, ZOE], people_count: 3 }))).toBe("3 people");
   expect(sayWhoIsHere(chat({ people: [{ ...SAM, here: true }] }))).toBe("Has the portal open");
   expect(sayWhoIsHere(chat())).toBe("Not here now");
