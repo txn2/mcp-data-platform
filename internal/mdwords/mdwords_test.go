@@ -55,3 +55,30 @@ func TestFirst(t *testing.T) {
 	long := First(strings.Repeat("é", most), 10)
 	assert.Equal(t, strings.Repeat("é", 10)+"…", long)
 }
+
+func TestAround(t *testing.T) {
+	long := strings.Repeat("a", aroundBefore) + " the Doors open " + strings.Repeat("b", aroundAfter)
+	for _, c := range []struct {
+		what, source string
+		limit        int
+		words        []string
+		want         string
+	}{
+		{"a short text is whole", "The **doors** open\nat nine.", 200, []string{"open"}, "The doors open at nine."},
+		{
+			"whatever its case, and cut on both sides", long, 400,
+			[]string{"doors"},
+			"…" + strings.Repeat("a", aroundBefore-5) + " the Doors open " + strings.Repeat("b", aroundAfter-len("Doors open ")) + "…",
+		},
+		{"the word that is there first", strings.Repeat("x", 100) + " two one", 400, []string{"one", "two"}, "…" + strings.Repeat("x", aroundBefore-1) + " two one"},
+		{"from the start where no word is in it", strings.Repeat("c", aroundAfter+1), 400, []string{"nowhere"}, strings.Repeat("c", aroundAfter) + "…"},
+		{"from the start where there is no word", "The doors", 200, nil, "The doors"},
+		{"not past the limit", "The doors open at nine", 10, []string{"nine"}, "The doors…"},
+		// Each İ is a byte longer in lower case, so the place found is past the end, or inside a letter.
+		{"lower case that is longer", strings.Repeat("İ", 10) + "z", 200, []string{"z"}, strings.Repeat("İ", 10) + "z"},
+		{"lower case that is longer, and a letter cut in two", strings.Repeat("İ", 3) + "z" + strings.Repeat("é", 5), 200, []string{"z"}, strings.Repeat("İ", 3) + "z" + strings.Repeat("é", 5)},
+		{"nothing", "", 200, []string{"z"}, ""},
+	} {
+		assert.Equal(t, c.want, Around(c.source, c.limit, c.words), c.what)
+	}
+}

@@ -460,3 +460,24 @@ func TestNoticeTitle(t *testing.T) {
 	untitled := threads.ThreadWithMeta{FirstMessage: "Revenue is in EUR."}
 	assert.Equal(t, "Revenue is in EUR.", noticeTitle(untitled))
 }
+
+// Chats that cannot be read are an error that says so, and not a person without news.
+func TestWhatIsNewInTheChats(t *testing.T) {
+	h := &Handle{}
+	got, err := h.newChats(t.Context())
+	assert.NoError(t, err)
+	assert.Zero(t, got, "a deployment without chats")
+
+	news := ChatNews{ChatsWithNew: 2, WroteToYou: []ChatSender{{From: "Kim", Chat: "general"}}}
+	h.SetChats(func(context.Context) (ChatNews, error) { return news, nil })
+	got, err = h.newChats(t.Context())
+	assert.NoError(t, err)
+	assert.Equal(t, news, got)
+	assert.Equal(t, news, (&Digest{ChatsNew: news}).Chats())
+	assert.Zero(t, (*Digest)(nil).Chats())
+
+	h.SetChats(func(context.Context) (ChatNews, error) { return ChatNews{}, errors.New("no database") })
+	_, err = h.newChats(t.Context())
+	assert.ErrorContains(t, err, "reading what is new in the chats: no database")
+	(*Handle)(nil).SetChats(nil)
+}

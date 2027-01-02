@@ -45,3 +45,21 @@ func TestCheck(t *testing.T) {
 		assert.True(t, strings.Contains(err.Error(), tc.want), "%+v: %v", tc, err)
 	}
 }
+
+func TestAFolderOfAConversation(t *testing.T) {
+	for _, c := range []struct {
+		scope, path string
+		want        bool
+	}{
+		{Global, GeneralChat, true},
+		{Global, GeneralChat + "/more", false},
+		{Global, Discussions, false},
+		{Project, Discussions, true},
+		{Project, Discussions + "/chat", true},
+		{Project, GeneralChat, false},
+		{User, GeneralChat, false},
+		{Persona, Discussions, false},
+	} {
+		assert.Equal(t, c.want, InConversation(c.scope, c.path), "%s %q", c.scope, c.path)
+	}
+}
